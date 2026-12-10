@@ -168,6 +168,7 @@ Datenbank, die sie irgendwann preisgibt.
 | Uploads pro Konto und Tag | 50 Dateien, 12 GB (Team kann ein Konto 24 h freigeben) | `ACCOUNT_FILES_PER_DAY`, `ACCOUNT_BYTES_PER_DAY` |
 | Download-Links pro Konto und Tag | 40 | `ACCOUNT_DOWNLOADS_PER_DAY` |
 | Schüler-Logins pro IP und Stunde | 300 | `LOGIN_ATTEMPTS_PER_HOUR` |
+| Sitzungsdauer | 12 h, mit „Angemeldet bleiben“ 7 Tage | `SESSION_TTL_HOURS`, `REMEMBER_TTL_HOURS` |
 | Team-Logins pro IP und Stunde | 10 | `TEAM_LOGIN_ATTEMPTS_PER_HOUR` |
 | Cloud-Run-Instanzen | höchstens 3 | `deploy.sh` |
 

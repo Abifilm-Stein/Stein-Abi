@@ -97,12 +97,12 @@ export interface Session {
   schoolClass: string;
 }
 
-export async function issueToken(session: Session): Promise<string> {
+export async function issueToken(session: Session, remember = false): Promise<string> {
   return new SignJWT({ ...session })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(session.accountId)
     .setIssuedAt()
-    .setExpirationTime(`${env.sessionTtlHours}h`)
+    .setExpirationTime(`${remember ? env.rememberTtlHours : env.sessionTtlHours}h`)
     .sign(secret);
 }
 

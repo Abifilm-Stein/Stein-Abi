@@ -323,8 +323,9 @@ import {
         </p>
         <p class="text-muted">
           Technisch notwendig sind nur Einträge im Speicher deines Browsers: deine Anmeldung
-          (im Sitzungsspeicher, sie endet mit dem Tab; mit „Angemeldet bleiben“ im lokalen
-          Speicher) und ein Zwischenspeicher für Uploads, damit abgebrochene Übertragungen
+          (standardmäßig 7 Tage im lokalen Speicher, damit du dich nicht jedes Mal neu
+          anmelden musst; ohne „Angemeldet bleiben“ im Sitzungsspeicher, dann endet sie mit
+          dem Tab) und ein Zwischenspeicher für Uploads, damit abgebrochene Übertragungen
           fortgesetzt werden können. Beides bleibt auf deinem Gerät. Für diese Einträge ist
           keine Einwilligung nötig, weil sie für den Dienst unbedingt erforderlich sind
           (§ 25 Abs. 2 Nr. 2 TDDDG).

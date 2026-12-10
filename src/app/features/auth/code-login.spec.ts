@@ -62,6 +62,14 @@ describe('CodeLogin', () => {
     expect(session.account()?.displayName).toBe(DEMO_CODES[0].name);
   });
 
+  it('stays signed in by default (7 days, localStorage)', async () => {
+    await type(DEMO_CODES[0].code);
+    await submit();
+
+    expect(localStorage.getItem('steinabi-session')).not.toBeNull();
+    expect(sessionStorage.getItem('steinabi-session')).toBeNull();
+  });
+
   it('signs in when the code is typed without dashes', async () => {
     await type(DEMO_CODES[0].code.replace(/-/g, ''));
     await submit();

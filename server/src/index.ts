@@ -115,7 +115,7 @@ app.post('/auth/sign-in', async (c) => {
 
 app.post('/session', async (c) => {
   const parsed = z
-    .object({ code: z.string().min(1).max(64) })
+    .object({ code: z.string().min(1).max(64), remember: z.boolean().default(false) })
     .safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Code fehlt.' }, 400);
 
@@ -131,7 +131,7 @@ app.post('/session', async (c) => {
   }
 
   return c.json({
-    token: await issueToken(outcome.session),
+    token: await issueToken(outcome.session, parsed.data.remember),
     account: {
       id: outcome.session.accountId,
       displayName: outcome.session.displayName,

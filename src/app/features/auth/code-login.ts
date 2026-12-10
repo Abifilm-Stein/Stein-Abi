@@ -54,10 +54,11 @@ import { isDemoMode } from '../../core/runtime-config';
             (change)="remember.set(!remember())"
           />
           <span>
-            Angemeldet bleiben
+            7 Tage angemeldet bleiben
             <span class="mt-0.5 block text-xs text-muted">
-              Nur auf deinem eigenen Gerät. An einem Schul- oder Familienrechner würde sonst
-              die nächste Person deine Beiträge sehen.
+              Du musst den Code auf diesem Gerät dann nicht jedes Mal eingeben. An einem
+              Schul- oder Familienrechner bitte abwählen, sonst sieht die nächste Person deine
+              Beiträge.
             </span>
           </span>
         </label>
@@ -110,7 +111,7 @@ export class CodeLogin {
   protected readonly demoCodes = DEMO_CODES;
 
   private readonly raw = signal('');
-  protected readonly remember = signal(false);
+  protected readonly remember = signal(true);
   protected readonly error = signal<string | null>(null);
 
   /** Grouped while typing, so the field mirrors the printed slip. */

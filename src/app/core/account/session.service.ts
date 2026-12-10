@@ -62,9 +62,11 @@ export class SessionService {
 
   /**
    * @param remember `true` keeps the session in `localStorage` across browser
-   *   restarts. Default is `false`, i.e. `sessionStorage`, because these codes
-   *   get typed on shared school computers where a persistent login would
-   *   hand the next person somebody else's uploads.
+   *   restarts, and asks the server for a 7-day token instead of a 12-hour one.
+   *   The login page ticks it by default; the service default stays `false`
+   *   (`sessionStorage`) because these codes also get typed on shared school
+   *   computers, where a persistent login would hand the next person somebody
+   *   else's uploads.
    */
   async signIn(code: string, remember = false): Promise<SignInResult> {
     if (!isValidCode(code)) return 'invalid-format';
@@ -73,7 +75,7 @@ export class SessionService {
     try {
       const session = isDemoMode
         ? demoLookup(code)
-        : await this.exchange(normalizeCode(code));
+        : await this.exchange(normalizeCode(code), remember);
 
       if (!session) return 'unknown-code';
 
@@ -92,10 +94,10 @@ export class SessionService {
     forget();
   }
 
-  private async exchange(code: string): Promise<StoredSession | null> {
+  private async exchange(code: string, remember: boolean): Promise<StoredSession | null> {
     const base = runtimeConfig.apiBaseUrl.replace(/\/$/, '');
     const result = await firstValueFrom(
-      this.http.post<StoredSession>(`${base}/session`, { code }),
+      this.http.post<StoredSession>(`${base}/session`, { code, remember }),
     );
     return result?.token ? result : null;
   }
@@ -117,12 +119,33 @@ function restore(): StoredSession | null {
   for (const store of storesInPriorityOrder()) {
     try {
       const raw = store?.getItem(STORE_KEY);
-      if (raw) return JSON.parse(raw) as StoredSession;
+      if (!raw) continue;
+      const session = JSON.parse(raw) as StoredSession;
+      if (isExpired(session.token)) {
+        // A stored login whose token ran out would only fail on the first
+        // request. Drop it, so the visitor lands on the login page instead.
+        store?.removeItem(STORE_KEY);
+        continue;
+      }
+      return session;
     } catch {
       // Blocked storage or malformed JSON: treat as signed out.
     }
   }
   return null;
+}
+
+/** True if the JWT's `exp` is in the past. Tokens without one (demo) never expire. */
+export function isExpired(token: string, now = Date.now()): boolean {
+  const payload = token.split('.')[1];
+  if (!payload) return false;
+  try {
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+    const exp = (JSON.parse(json) as { exp?: number }).exp;
+    return typeof exp === 'number' && exp * 1000 <= now;
+  } catch {
+    return false;
+  }
 }
 
 function persist(session: StoredSession, remember: boolean): void {

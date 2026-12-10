@@ -53,6 +53,9 @@ export const env = {
   /** How long a student session lasts. */
   sessionTtlHours: optionalInt('SESSION_TTL_HOURS', 12),
 
+  /** How long a session lasts when the person ticked "Angemeldet bleiben" (default 7 days). */
+  rememberTtlHours: optionalInt('REMEMBER_TTL_HOURS', 7 * 24),
+
   /** Student login attempts per IP per hour. A school shares one IP, and the
    * 12-character codes are far too strong to brute force at this rate. */
   loginAttemptsPerHour: optionalInt('LOGIN_ATTEMPTS_PER_HOUR', 300),
