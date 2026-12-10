@@ -6,12 +6,13 @@ import { MediaGateway } from '../../core/media/media-gateway';
 import { MediaItem, REVIEW_STATUS_LABELS, ReviewStatus } from '../../core/models';
 import { isDemoMode } from '../../core/runtime-config';
 import { formatBytes } from '../../core/upload/file-validation';
+import { MediaPreview } from '../../shared/media-preview';
 
 const STATUSES: ReviewStatus[] = ['neu', 'gesichtet', 'verwendet', 'aussortiert'];
 
 @Component({
   selector: 'app-team-dashboard',
-  imports: [RouterLink],
+  imports: [RouterLink, MediaPreview],
   template: `
     <div class="mb-8 flex flex-wrap items-start justify-between gap-4">
       <div>
@@ -130,6 +131,15 @@ const STATUSES: ReviewStatus[] = ['neu', 'gesichtet', 'verwendet', 'aussortiert'
       <ul class="space-y-3">
         @for (item of filtered(); track item.id) {
           <li class="card p-4">
+            <div class="flex flex-wrap gap-4">
+            <div class="w-full shrink-0 sm:w-56">
+              @defer (on viewport) {
+                <app-media-preview [id]="item.id" [type]="item.type" [title]="item.title" />
+              } @placeholder {
+                <div class="h-48 rounded-lg bg-surface"></div>
+              }
+            </div>
+            <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0">
                 <p class="truncate font-bold">{{ item.title }}</p>
@@ -176,6 +186,8 @@ const STATUSES: ReviewStatus[] = ['neu', 'gesichtet', 'verwendet', 'aussortiert'
                   }
                 </select>
               </div>
+            </div>
+            </div>
             </div>
           </li>
         }

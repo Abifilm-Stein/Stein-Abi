@@ -23,14 +23,15 @@
   #   connect-src must be extended with the upload endpoint and API base URL
   #     once a backend is configured, otherwise uploads are blocked:
   #     connect-src 'self' https://<project-ref>.supabase.co;
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://steinabi-api-166713512174.europe-west3.run.app https://storage.googleapis.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://storage.googleapis.com; media-src 'self' blob: https://storage.googleapis.com; font-src 'self'; connect-src 'self' https://steinabi-api-166713512174.europe-west3.run.app https://storage.googleapis.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
 
-# Hashed bundles are immutable -- cache them hard.
-/*.js
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.css
-  Cache-Control: public, max-age=31536000, immutable
+# No long-lived cache rule for .js/.css on purpose. The single-page-app fallback
+# answers a MISSING file with index.html (HTML, status 200), and a path rule like
+# "/*.js immutable" also applies to that answer. A visitor who loads the site
+# while a deploy is still rolling out would then keep the HTML for a year under
+# the name of the script ("Expected a JavaScript module ... text/html").
+# Without the rule Cloudflare's default applies: the browser asks whether the
+# file changed (a cheap 304), so a wrong answer heals itself.
 
 # The shell must never be cached, or a deploy does not reach existing visitors.
 /index.html
