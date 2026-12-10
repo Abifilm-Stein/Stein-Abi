@@ -125,6 +125,16 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit';
                   <button type="button" class="btn btn-ghost btn-sm" (click)="reset(a)">
                     Neuer Code
                   </button>
+                  @if (a.unlimitedUntil) {
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="unlimited(a, false)">
+                      Freigabe beenden
+                    </button>
+                    <span class="ml-1 text-xs text-muted">unbegrenzt bis {{ until(a) }}</span>
+                  } @else {
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="unlimited(a, true)">
+                      24 h unbegrenzt
+                    </button>
+                  }
                 </td>
               </tr>
             } @empty {
@@ -197,6 +207,34 @@ export class Accounts implements OnInit {
     } catch {
       this.resetError.set('Der Code konnte nicht erneuert werden.');
     }
+  }
+
+  protected async unlimited(account: AccountSummary, enabled: boolean): Promise<void> {
+    if (
+      enabled &&
+      !confirm(`${account.name} für 24 Stunden ohne Upload-Limit freigeben?`)
+    ) {
+      return;
+    }
+    this.resetError.set(null);
+    try {
+      const until = await this.gateway.setUnlimited(account.id, enabled);
+      this.accounts.update((list) =>
+        list.map((a) => (a.id === account.id ? { ...a, unlimitedUntil: until } : a)),
+      );
+    } catch {
+      this.resetError.set('Die Freigabe konnte nicht geändert werden.');
+    }
+  }
+
+  protected until(account: AccountSummary): string {
+    if (!account.unlimitedUntil) return '';
+    return new Date(account.unlimitedUntil).toLocaleString('de-DE', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   }
 
   protected seen(account: AccountSummary): string {

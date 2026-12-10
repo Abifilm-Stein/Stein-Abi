@@ -69,7 +69,7 @@ export const env = {
   ),
 
   /** Per account and day: files and bytes. Bounds what one stolen or abused code can store. */
-  accountFilesPerDay: optionalInt('ACCOUNT_FILES_PER_DAY', 30),
+  accountFilesPerDay: optionalInt('ACCOUNT_FILES_PER_DAY', 50),
   accountBytesPerDay: Number(
     process.env['ACCOUNT_BYTES_PER_DAY']?.trim() || String(12 * 1024 * 1024 * 1024),
   ),

@@ -107,6 +107,8 @@ export interface AccountSummary {
   createdAt: string;
   /** null = has never signed in. */
   lastSeenAt: string | null;
+  /** ISO time until which the team has lifted the upload limit; null = no grant. */
+  unlimitedUntil: string | null;
   photos: number;
   videos: number;
   bytes: number;

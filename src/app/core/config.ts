@@ -48,7 +48,7 @@ export const LEGAL_INCOMPLETE = [...Object.values(CONTACT), ...Object.values(LEG
 
 export const MAX_IMAGE_BYTES = 50 * 1024 * 1024; // 50 MB
 export const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
-export const MAX_FILES_PER_SUBMISSION = 30;
+export const MAX_FILES_PER_SUBMISSION = 50;
 
 /** Simultaneous transfers. Kept low: phone connections drop more often with more parallel streams. */
 export const MAX_CONCURRENT_UPLOADS = 2;

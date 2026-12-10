@@ -37,6 +37,8 @@ export abstract class MediaGateway {
   abstract setReviewStatus(mediaId: string, status: ReviewStatus): Promise<void>;
   abstract listAccounts(): Promise<AccountSummary[]>;
   abstract resetCode(accountId: string): Promise<string>;
+  /** Lift the upload limit of one account for 24 hours (true) or end that early (false). Returns the end time or null. */
+  abstract setUnlimited(accountId: string, enabled: boolean): Promise<string | null>;
   abstract listWithdrawals(): Promise<WithdrawalRequest[]>;
   abstract resolveWithdrawal(
     requestId: string,
@@ -156,6 +158,17 @@ export class HttpMediaGateway implements MediaGateway {
       ),
     );
     return result.code;
+  }
+
+  async setUnlimited(accountId: string, enabled: boolean): Promise<string | null> {
+    const url = `${this.base}/admin/accounts/${accountId}/unlimited`;
+    const headers = this.teamHeaders();
+    const result = await firstValueFrom(
+      enabled
+        ? this.http.post<{ unlimitedUntil: string | null }>(url, {}, { headers })
+        : this.http.delete<{ unlimitedUntil: string | null }>(url, { headers }),
+    );
+    return result.unlimitedUntil;
   }
 
   listWithdrawals(): Promise<WithdrawalRequest[]> {
@@ -281,6 +294,10 @@ export class LocalMediaGateway implements MediaGateway {
   }
 
   async resetCode(): Promise<string> {
+    throw new Error('Im Demo-Modus gibt es keine Konten.');
+  }
+
+  async setUnlimited(): Promise<string | null> {
     throw new Error('Im Demo-Modus gibt es keine Konten.');
   }
 

@@ -165,7 +165,7 @@ Datenbank, die sie irgendwann preisgibt.
 | Schutz | Wert | Wo |
 |---|---|---|
 | Uploads pro IP und Stunde | 400 Dateien, 80 GB | `UPLOADS_PER_HOUR`, `UPLOAD_BYTES_PER_HOUR` |
-| Uploads pro Konto und Tag | 30 Dateien, 12 GB | `ACCOUNT_FILES_PER_DAY`, `ACCOUNT_BYTES_PER_DAY` |
+| Uploads pro Konto und Tag | 50 Dateien, 12 GB (Team kann ein Konto 24 h freigeben) | `ACCOUNT_FILES_PER_DAY`, `ACCOUNT_BYTES_PER_DAY` |
 | Download-Links pro Konto und Tag | 40 | `ACCOUNT_DOWNLOADS_PER_DAY` |
 | Schüler-Logins pro IP und Stunde | 300 | `LOGIN_ATTEMPTS_PER_HOUR` |
 | Team-Logins pro IP und Stunde | 10 | `TEAM_LOGIN_ATTEMPTS_PER_HOUR` |

@@ -48,6 +48,8 @@ export interface UserDoc {
   codeHint: string;
   revoked: boolean;
   lastSeenAt?: string;
+  /** ISO time until which the per-account upload limits are lifted. Set by the team. */
+  unlimitedUntil?: string;
 }
 
 export type WithdrawalStatus = 'offen' | 'erledigt' | 'zurueckgenommen';

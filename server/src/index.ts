@@ -77,6 +77,16 @@ const requireTeam = createMiddleware<{ Variables: Vars }>(async (c, next) => {
   await next();
 });
 
+/** True while a team grant ("unlimitedUntil") is still running. */
+function isUnlimitedNow(until: string | null | undefined): boolean {
+  if (!until) return false;
+  const time = Date.parse(until);
+  return Number.isFinite(time) && time > Date.now();
+}
+
+/** How long a team grant lasts. */
+const UNLIMITED_HOURS = 24;
+
 function mediaErrorStatus(code: string): 400 | 403 | 404 {
   if (code === 'forbidden') return 403;
   if (code === 'not-found') return 404;
@@ -146,17 +156,26 @@ app.post('/media/uploads', requireSession, async (c) => {
   if (!parsed.success) return c.json({ error: 'Ungueltige Angaben zur Datei.' }, 400);
 
   const ipKey = hashIp(callerIp(c));
+  // Team grant: while it lasts, the per-account daily limits are skipped. The
+  // per-IP hourly limits stay, so a grant cannot be used to flood the bucket.
+  const account = await collections.users.doc(session.accountId).get();
+  const unlimitedUntil = (account.data() as UserDoc | undefined)?.unlimitedUntil;
+  const unlimited = isUnlimitedNow(unlimitedUntil);
   const allowed = await db.runTransaction(async (tx) => {
     return consumeQuotas(tx, [
       { key: `files_${ipKey}`, limit: env.uploadsPerHour },
       { key: `bytes_${ipKey}`, limit: env.uploadBytesPerHour, amount: parsed.data.sizeBytes },
-      { key: `acct_files_${session.accountId}`, limit: env.accountFilesPerDay, windowHours: 24 },
-      {
-        key: `acct_bytes_${session.accountId}`,
-        limit: env.accountBytesPerDay,
-        amount: parsed.data.sizeBytes,
-        windowHours: 24,
-      },
+      ...(unlimited
+        ? []
+        : [
+            { key: `acct_files_${session.accountId}`, limit: env.accountFilesPerDay, windowHours: 24 },
+            {
+              key: `acct_bytes_${session.accountId}`,
+              limit: env.accountBytesPerDay,
+              amount: parsed.data.sizeBytes,
+              windowHours: 24,
+            },
+          ]),
     ]);
   });
   if (!allowed) {
@@ -383,6 +402,7 @@ app.get('/admin/accounts', requireTeam, async (c) => {
           revoked: user.revoked === true,
           createdAt: typeof created === 'string' ? created : created?.toDate().toISOString() ?? '',
           lastSeenAt: user.lastSeenAt ?? null,
+          unlimitedUntil: isUnlimitedNow(user.unlimitedUntil) ? user.unlimitedUntil! : null,
           ...(totals.get(doc.id) ?? { photos: 0, videos: 0, bytes: 0 }),
         };
       })
@@ -403,6 +423,31 @@ app.post('/admin/accounts/:id/reset-code', requireTeam, async (c) => {
   const code = generateCode();
   await ref.update({ codeHash: await hashCode(code), codeHint: code.slice(0, 4), revoked: false });
   return c.json({ code: formatCode(code) });
+});
+
+/**
+ * Lift the per-account upload limits for 24 hours, e.g. for someone who has to
+ * hand in a large batch of photos. Per-IP limits stay in force. Calling it
+ * again restarts the 24 hours.
+ */
+app.post('/admin/accounts/:id/unlimited', requireTeam, async (c) => {
+  const ref = collections.users.doc(c.req.param('id'));
+  const snapshot = await ref.get();
+  if (!snapshot.exists) return c.json({ error: 'Nicht gefunden.' }, 404);
+
+  const until = new Date(Date.now() + UNLIMITED_HOURS * 3_600_000).toISOString();
+  await ref.update({ unlimitedUntil: until });
+  return c.json({ unlimitedUntil: until });
+});
+
+/** End a grant early. */
+app.delete('/admin/accounts/:id/unlimited', requireTeam, async (c) => {
+  const ref = collections.users.doc(c.req.param('id'));
+  const snapshot = await ref.get();
+  if (!snapshot.exists) return c.json({ error: 'Nicht gefunden.' }, 404);
+
+  await ref.update({ unlimitedUntil: null });
+  return c.json({ unlimitedUntil: null });
 });
 
 /** Same as the student endpoint, but without the ownership restriction. */
