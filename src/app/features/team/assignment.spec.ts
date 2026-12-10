@@ -97,3 +97,75 @@ describe('Assignment page', () => {
     expect(second.disabled).toBe(true);
   });
 });
+
+describe('Assignment page with many photos and several uploaders', () => {
+  const signedUrl = vi.fn(async (id: string) => `https://example.test/${id}.jpg`);
+  let fixture: ReturnType<typeof TestBed.createComponent<Assignment>>;
+  const root = () => fixture.nativeElement as HTMLElement;
+  const images = () => root().querySelectorAll('article img').length;
+  const click = async (label: string) => {
+    const button = Array.from(root().querySelectorAll('button')).find((b) =>
+      b.textContent?.includes(label),
+    ) as HTMLButtonElement;
+    button.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  beforeEach(async () => {
+    signedUrl.mockClear();
+    const julian = Array.from({ length: 30 }, (_, i) =>
+      photo(`j${i}`, { userId: 'uJulian', uploaderName: 'Julian Tim Malik' }),
+    );
+    const other = Array.from({ length: 3 }, (_, i) =>
+      photo(`o${i}`, { userId: 'uOther', uploaderName: 'Anna Beispiel' }),
+    );
+    await TestBed.configureTestingModule({
+      imports: [Assignment],
+      providers: [
+        provideRouter([]),
+        {
+          provide: MediaGateway,
+          useValue: {
+            listAll: async () => [...other, ...julian],
+            listAccounts: async () => [account('a53', 'Julian Tim Malik', 53)],
+            adminSignedUrl: signedUrl,
+            setSubject: vi.fn(),
+          },
+        },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(Assignment);
+    await fixture.whenStable();
+    fixture.detectChanges();
+  });
+
+  it('starts with the photos of Julian Tim Malik only', () => {
+    expect(root().querySelectorAll('article').length).toBe(12);
+    expect(signedUrl).not.toHaveBeenCalledWith('o0');
+  });
+
+  it('loads the images of the next cards after "Weitere anzeigen"', async () => {
+    expect(images()).toBe(12);
+    await click('Weitere anzeigen');
+    expect(root().querySelectorAll('article').length).toBe(24);
+    expect(images()).toBe(24);
+    await click('Weitere anzeigen');
+    expect(images()).toBe(30);
+  });
+
+  it('switches to another uploader or to everybody', async () => {
+    const select = root().querySelector('#as-uploader') as HTMLSelectElement;
+    select.value = 'uOther';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root().querySelectorAll('article').length).toBe(3);
+    expect(images()).toBe(3);
+    select.value = 'alle';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root().querySelectorAll('article').length).toBe(12);
+  });
+});

@@ -55,6 +55,18 @@ const PAGE = 12;
     </div>
 
     <div class="card mb-6 flex flex-wrap items-center gap-3 p-4">
+      <label for="as-uploader" class="field-label mb-0">Hochgeladen von</label>
+      <select
+        id="as-uploader"
+        class="field-input w-auto"
+        [value]="uploader()"
+        (change)="setUploader($event)"
+      >
+        <option value="alle">Alle ({{ items().length }})</option>
+        @for (u of uploaders(); track u.id) {
+          <option [value]="u.id">{{ u.name }} ({{ u.count }})</option>
+        }
+      </select>
       <label for="as-filter" class="field-label mb-0">Anzeigen</label>
       <select
         id="as-filter"
@@ -175,7 +187,7 @@ const PAGE = 12;
 
       @if (hasMore()) {
         <div class="mt-6 text-center">
-          <button type="button" class="btn btn-ghost" (click)="limit.set(limit() + PAGE)">
+          <button type="button" class="btn btn-ghost" (click)="showMore()">
             Weitere anzeigen
           </button>
         </div>
@@ -194,6 +206,8 @@ export class Assignment implements OnInit {
   protected readonly message = signal<string | null>(null);
   protected readonly filter = signal<Filter>('offen');
   protected readonly limit = signal(PAGE);
+  /** Id of the uploading account whose photos are shown, or 'alle'. */
+  protected readonly uploader = signal<string>('alle');
   protected readonly urls = signal<Record<string, string>>({});
   protected readonly drafts = signal<Record<string, string>>({});
   protected readonly busy = signal<Set<string>>(new Set());
@@ -206,9 +220,29 @@ export class Assignment implements OnInit {
   });
   private readonly byId = computed(() => new Map(this.accounts().map((a) => [a.id, a])));
 
+  protected readonly uploaders = computed(() => {
+    const byUser = new Map<string, { id: string; name: string; count: number }>();
+    for (const item of this.items()) {
+      const entry = byUser.get(item.userId) ?? {
+        id: item.userId,
+        name: item.uploaderName || 'Unbekannt',
+        count: 0,
+      };
+      entry.count++;
+      byUser.set(item.userId, entry);
+    }
+    return [...byUser.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  });
+
+  /** Photos of the chosen uploader (all uploaders if none is chosen). */
+  private readonly scoped = computed(() => {
+    const id = this.uploader();
+    return id === 'alle' ? this.items() : this.items().filter((item) => item.userId === id);
+  });
+
   protected readonly count = computed(() => {
     const total = { offen: 0, bestaetigt: 0, keine: 0, abgelehnt: 0 };
-    for (const item of this.items()) {
+    for (const item of this.scoped()) {
       const state = subjectState(item);
       if (state === 'bestaetigt') total.bestaetigt++;
       else if (state === 'keine') total.keine++;
@@ -232,7 +266,7 @@ export class Assignment implements OnInit {
 
   private readonly matching = computed(() => {
     const mode = this.filter();
-    return this.items().filter((item) => {
+    return this.scoped().filter((item) => {
       const state = subjectState(item);
       if (mode === 'alle') return true;
       if (mode === 'offen') return state === 'offen' || state === 'vorgeschlagen';
@@ -255,6 +289,9 @@ export class Assignment implements OnInit {
       // Photos only. Videos cannot be checked at a glance here.
       this.items.set(items.filter((item) => item.type === 'image'));
       this.accounts.set(accounts);
+      // Start with Julian's photos (the number plates); everyone else via the select.
+      const julian = this.uploaders().find((u) => /julian/i.test(u.name) && /malik/i.test(u.name));
+      if (julian) this.uploader.set(julian.id);
       this.loadVisibleUrls();
     } catch {
       this.failed.set(true);
@@ -307,6 +344,18 @@ export class Assignment implements OnInit {
   protected setFilter(event: Event): void {
     this.filter.set((event.target as HTMLSelectElement).value as Filter);
     this.limit.set(PAGE);
+    this.loadVisibleUrls();
+  }
+
+  protected setUploader(event: Event): void {
+    this.uploader.set((event.target as HTMLSelectElement).value);
+    this.limit.set(PAGE);
+    this.loadVisibleUrls();
+  }
+
+  /** "Weitere anzeigen": the new cards need their signed links, too. */
+  protected showMore(): void {
+    this.limit.set(this.limit() + PAGE);
     this.loadVisibleUrls();
   }
 
