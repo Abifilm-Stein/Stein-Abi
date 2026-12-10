@@ -50,6 +50,8 @@ export interface UserDoc {
   lastSeenAt?: string;
   /** ISO time until which the per-account upload limits are lifted. Set by the team. */
   unlimitedUntil?: string;
+  /** Number on the class attendance list. Printed on the number plate in the portrait photo. */
+  listNumber?: number;
 }
 
 export type WithdrawalStatus = 'offen' | 'erledigt' | 'zurueckgenommen';

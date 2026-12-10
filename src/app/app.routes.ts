@@ -30,6 +30,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/mine/my-submissions').then((m) => m.MySubmissions),
   },
   {
+    path: 'meine-fotos',
+    title: 'Fotos von mir' + SUFFIX,
+    canActivate: [sessionGuard],
+    loadComponent: () => import('./features/mine/my-photos').then((m) => m.MyPhotos),
+  },
+  {
     path: 'upload/danke',
     title: 'Danke' + SUFFIX,
     loadComponent: () => import('./features/upload/thanks').then((m) => m.Thanks),
@@ -66,6 +72,12 @@ export const routes: Routes = [
     title: 'Konten' + SUFFIX,
     canActivate: [teamGuard],
     loadComponent: () => import('./features/team/accounts').then((m) => m.Accounts),
+  },
+  {
+    path: 'team/zuordnung',
+    title: 'Fotos zuordnen' + SUFFIX,
+    canActivate: [teamGuard],
+    loadComponent: () => import('./features/team/assignment').then((m) => m.Assignment),
   },
   {
     path: 'team/rueckzuege',

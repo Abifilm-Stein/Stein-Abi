@@ -76,6 +76,14 @@ export interface MediaDoc {
   consentAt: string;
   reviewStatus: ReviewStatus;
   openWithdrawal?: OpenWithdrawal | null;
+
+  /* Who is shown in the photo. The uploader stays `userId`; this is the person
+   * the photo is OF. Only `bestaetigt` is visible to that person. */
+  subjectAccountId?: string | null;
+  subjectNumber?: number | null;
+  /** vorgeschlagen = guess, waiting for the team. bestaetigt = the team checked it.
+   * keine = the team checked and nobody can be assigned. */
+  subjectStatus?: 'vorgeschlagen' | 'bestaetigt' | 'keine' | null;
 }
 
 /* -------------------------------------------------------------------------

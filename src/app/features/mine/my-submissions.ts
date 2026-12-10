@@ -5,18 +5,21 @@ import { CONTACT, gradeLabel } from '../../core/config';
 import { MediaGateway } from '../../core/media/media-gateway';
 import { MediaItem, REVIEW_STATUS_HINTS } from '../../core/models';
 import { formatBytes } from '../../core/upload/file-validation';
+import { MineTabs } from './mine-tabs';
 
 @Component({
   selector: 'app-my-submissions',
-  imports: [RouterLink],
+  imports: [RouterLink, MineTabs],
   template: `
-    <div class="mb-8 flex flex-wrap items-start justify-between gap-4">
+    <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 class="text-3xl font-bold">Meine Dateien</h1>
         <p class="text-muted">Angemeldet als {{ session.account()?.displayName }}</p>
       </div>
       <a routerLink="/upload" class="btn btn-primary btn-sm">Weitere hochladen</a>
     </div>
+
+    <app-mine-tabs />
 
     @if (loading()) {
       <div class="space-y-3">

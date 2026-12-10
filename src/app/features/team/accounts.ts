@@ -4,7 +4,7 @@ import { MediaGateway } from '../../core/media/media-gateway';
 import { AccountSummary } from '../../core/models';
 import { formatBytes } from '../../core/upload/file-validation';
 
-type Filter = 'alle' | 'nie' | 'ohne' | 'mit';
+type Filter = 'alle' | 'nie' | 'ohne' | 'mit' | 'ohnefoto';
 
 @Component({
   selector: 'app-accounts',
@@ -15,7 +15,10 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit';
         <h1 class="text-3xl font-bold">Konten</h1>
         <p class="text-muted">{{ accounts().length }} Personen</p>
       </div>
-      <a routerLink="/team/uebersicht" class="btn btn-ghost btn-sm">Alle Dateien</a>
+      <div class="flex flex-wrap items-center gap-2">
+        <a routerLink="/team/zuordnung" class="btn btn-ghost btn-sm">Fotos zuordnen</a>
+        <a routerLink="/team/uebersicht" class="btn btn-ghost btn-sm">Alle Dateien</a>
+      </div>
     </div>
 
     <div class="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -50,6 +53,7 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit';
           <option value="nie">Noch nie angemeldet</option>
           <option value="ohne">Angemeldet, nichts hochgeladen</option>
           <option value="mit">Mit Uploads</option>
+          <option value="ohnefoto">Ohne bestätigtes Porträtfoto</option>
         </select>
       </div>
       <div>
@@ -89,8 +93,10 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit';
         <table class="w-full text-left text-sm">
           <thead class="text-xs text-muted">
             <tr>
+              <th class="p-3">Nr.</th>
               <th class="p-3">Name</th>
               <th class="p-3">Stufe</th>
+              <th class="p-3">Porträt</th>
               <th class="p-3">Zuletzt angemeldet</th>
               <th class="p-3">Fotos</th>
               <th class="p-3">Videos</th>
@@ -101,6 +107,7 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit';
           <tbody>
             @for (a of filtered(); track a.id) {
               <tr class="border-t border-line">
+                <td class="p-3 text-muted">{{ a.listNumber ?? '–' }}</td>
                 <td class="p-3 font-semibold">
                   @if (a.photos + a.videos > 0) {
                     <a
@@ -117,6 +124,15 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit';
                   }
                 </td>
                 <td class="p-3">{{ a.schoolClass }}</td>
+                <td class="p-3">
+                  @if (a.portraitConfirmed > 0) {
+                    <span title="bestätigt">✓ {{ a.portraitConfirmed }}</span>
+                  } @else if (a.portraitProposed > 0) {
+                    <span class="text-muted" title="Vorschlag, noch nicht bestätigt">?</span>
+                  } @else {
+                    <span class="text-muted">–</span>
+                  }
+                </td>
                 <td class="p-3">{{ seen(a) }}</td>
                 <td class="p-3">{{ a.photos }}</td>
                 <td class="p-3">{{ a.videos }}</td>
@@ -139,7 +155,7 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit';
               </tr>
             } @empty {
               <tr>
-                <td class="p-6 text-center text-muted" colspan="7">Nichts gefunden</td>
+                <td class="p-6 text-center text-muted" colspan="9">Nichts gefunden</td>
               </tr>
             }
           </tbody>
@@ -179,6 +195,7 @@ export class Accounts implements OnInit {
       if (mode === 'nie' && a.lastSeenAt) return false;
       if (mode === 'ohne' && (!a.lastSeenAt || uploads > 0)) return false;
       if (mode === 'mit' && uploads === 0) return false;
+      if (mode === 'ohnefoto' && a.portraitConfirmed > 0) return false;
       return !needle || a.name.toLowerCase().includes(needle);
     });
   });

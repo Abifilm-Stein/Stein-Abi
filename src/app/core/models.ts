@@ -60,6 +60,35 @@ export interface MediaItem extends MediaMetadata {
   consentAt?: string;
   reviewStatus: ReviewStatus;
   openWithdrawal?: OpenWithdrawal | null;
+  /** Who is shown in the photo (not the uploader). Set and checked by the team. */
+  subjectAccountId?: string | null;
+  subjectNumber?: number | null;
+  subjectStatus?: SubjectStatus | null;
+}
+
+/**
+ * vorgeschlagen: a guess that still has to be checked. bestaetigt: the team
+ * checked it, only then does the person see the photo. keine: checked, nobody
+ * can be assigned.
+ */
+export type SubjectStatus = 'vorgeschlagen' | 'bestaetigt' | 'keine';
+
+/** What the team sends to say who is shown in a photo. */
+export type SubjectInput =
+  | { listNumber: number; confirm: boolean }
+  | { accountId: string; confirm: boolean }
+  | { none: true };
+
+/** A confirmed photo of the signed-in person. */
+export interface PortraitItem {
+  id: string;
+  type: MediaType;
+  createdAt: string;
+}
+
+/** What the team still has to do for one photo. */
+export function subjectState(item: Pick<MediaItem, 'subjectStatus'>): 'offen' | SubjectStatus {
+  return item.subjectStatus ?? 'offen';
 }
 
 /** What the client sends to register a finished upload. */
@@ -109,6 +138,11 @@ export interface AccountSummary {
   lastSeenAt: string | null;
   /** ISO time until which the team has lifted the upload limit; null = no grant. */
   unlimitedUntil: string | null;
+  /** Number on the attendance list (and on the number plate in the portrait). */
+  listNumber: number | null;
+  /** Photos of this person the team has confirmed / only suggested. */
+  portraitConfirmed: number;
+  portraitProposed: number;
   photos: number;
   videos: number;
   bytes: number;

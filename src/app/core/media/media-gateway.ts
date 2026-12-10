@@ -4,7 +4,17 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SessionService } from '../account/session.service';
 import { CONSENT_VERSION } from '../config';
-import { AccountSummary, MediaDraft, MediaItem, ReviewStatus, WithdrawalRequest, WithdrawalStatus } from '../models';
+import {
+  AccountSummary,
+  MediaDraft,
+  MediaItem,
+  PortraitItem,
+  ReviewStatus,
+  SubjectInput,
+  SubjectStatus,
+  WithdrawalRequest,
+  WithdrawalStatus,
+} from '../models';
 import { runtimeConfig } from '../runtime-config';
 
 /**
@@ -30,12 +40,17 @@ export abstract class MediaGateway {
   /** Public counter for the landing page. */
   abstract count(): Promise<number>;
 
+  /** Photos of the signed-in person that the team has confirmed. */
+  abstract listPortraits(): Promise<PortraitItem[]>;
+
   /* Team only. These routes require the team token from POST /auth/sign-in. */
   abstract listAll(): Promise<MediaItem[]>;
   abstract adminSignedUrl(mediaId: string): Promise<string>;
   abstract adminDelete(mediaId: string): Promise<void>;
   abstract setReviewStatus(mediaId: string, status: ReviewStatus): Promise<void>;
   abstract listAccounts(): Promise<AccountSummary[]>;
+  /** Say who is shown in a photo (or that nobody can be assigned). */
+  abstract setSubject(mediaId: string, input: SubjectInput): Promise<{ subjectAccountId: string | null; subjectNumber: number | null; subjectStatus: SubjectStatus }>;
   abstract resetCode(accountId: string): Promise<string>;
   /** Lift the upload limit of one account for 24 hours (true) or end that early (false). Returns the end time or null. */
   abstract setUnlimited(accountId: string, enabled: boolean): Promise<string | null>;
@@ -108,6 +123,22 @@ export class HttpMediaGateway implements MediaGateway {
       this.http.get<{ count: number }>(`${this.base}/media/count`),
     );
     return result.count;
+  }
+
+  listPortraits(): Promise<PortraitItem[]> {
+    return firstValueFrom(
+      this.http.get<PortraitItem[]>(`${this.base}/media/of-me`, { headers: this.authHeaders() }),
+    );
+  }
+
+  setSubject(mediaId: string, input: SubjectInput) {
+    return firstValueFrom(
+      this.http.put<{ subjectAccountId: string | null; subjectNumber: number | null; subjectStatus: SubjectStatus }>(
+        `${this.base}/admin/media/${mediaId}/subject`,
+        input,
+        { headers: this.teamHeaders() },
+      ),
+    );
   }
 
   listAll(): Promise<MediaItem[]> {
@@ -299,6 +330,14 @@ export class LocalMediaGateway implements MediaGateway {
 
   async setUnlimited(): Promise<string | null> {
     throw new Error('Im Demo-Modus gibt es keine Konten.');
+  }
+
+  async setSubject(): Promise<never> {
+    throw new Error('Im Demo-Modus gibt es keine Konten.');
+  }
+
+  async listPortraits(): Promise<PortraitItem[]> {
+    return [];
   }
 
   async listWithdrawals(): Promise<WithdrawalRequest[]> {

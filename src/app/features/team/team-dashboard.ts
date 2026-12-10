@@ -19,6 +19,7 @@ const STATUSES: ReviewStatus[] = ['neu', 'gesichtet', 'verwendet', 'aussortiert'
         <p class="text-muted">{{ items().length }} insgesamt</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
+        <a routerLink="/team/zuordnung" class="btn btn-ghost btn-sm">Fotos zuordnen</a>
         <a routerLink="/team/konten" class="btn btn-ghost btn-sm">Konten</a>
         <a routerLink="/team/rueckzuege" class="btn btn-ghost btn-sm">
           Rückzugsanträge

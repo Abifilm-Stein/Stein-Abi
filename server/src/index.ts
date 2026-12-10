@@ -235,6 +235,29 @@ app.get('/media/mine', requireSession, async (c) => {
   return c.json(await listMediaByUser(session.accountId));
 });
 
+/**
+ * Photos in which the signed-in person is shown, confirmed by the team.
+ * Only ids, type and date: the document also holds the uploader's name and
+ * consent record, which this person has no reason to see.
+ */
+app.get('/media/of-me', requireSession, async (c) => {
+  const session = c.get('session');
+  const snapshot = await collections.media
+    .where('subjectAccountId', '==', session.accountId)
+    .where('subjectStatus', '==', 'bestaetigt')
+    .limit(200)
+    .get();
+
+  const items = snapshot.docs.map((doc) => {
+    const data = doc.data() as MediaDoc;
+    return { id: doc.id, type: data.type, createdAt: data.createdAt.toDate().toISOString() };
+  });
+  // Sorted here instead of with orderBy: a second equality filter plus an
+  // order would need a composite index.
+  items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return c.json(items);
+});
+
 app.get('/media/count', async (c) => {
   const snapshot = await collections.media.count().get();
   return c.json({ count: snapshot.data().count });
@@ -255,7 +278,10 @@ app.get('/media/:id/url', requireSession, async (c) => {
   // be used to discover which ids exist.
   if (!snapshot.exists) return c.json({ error: 'Nicht gefunden.' }, 404);
   const doc = snapshot.data() as MediaDoc;
-  if (doc.userId !== session.accountId) return c.json({ error: 'Nicht gefunden.' }, 404);
+  const isOwner = doc.userId === session.accountId;
+  const isConfirmedSubject =
+    doc.subjectAccountId === session.accountId && doc.subjectStatus === 'bestaetigt';
+  if (!isOwner && !isConfirmedSubject) return c.json({ error: 'Nicht gefunden.' }, 404);
 
   // Each link can be replayed for its whole lifetime, so the number of links
   // per account is what bounds egress cost.
@@ -376,12 +402,22 @@ app.get('/admin/media', requireTeam, async (c) => {
 app.get('/admin/accounts', requireTeam, async (c) => {
   const [users, media] = await Promise.all([
     collections.users.limit(2000).get(),
-    collections.media.select('userId', 'type', 'fileSize').limit(20000).get(),
+    collections.media.select('userId', 'type', 'fileSize', 'subjectAccountId', 'subjectStatus').limit(20000).get(),
   ]);
 
+  const portraits = new Map<string, { confirmed: number; proposed: number }>();
   const totals = new Map<string, { photos: number; videos: number; bytes: number }>();
   for (const doc of media.docs) {
-    const { userId, type, fileSize } = doc.data() as Pick<MediaDoc, 'userId' | 'type' | 'fileSize'>;
+    const { userId, type, fileSize, subjectAccountId, subjectStatus } = doc.data() as Pick<
+      MediaDoc,
+      'userId' | 'type' | 'fileSize' | 'subjectAccountId' | 'subjectStatus'
+    >;
+    if (subjectAccountId && (subjectStatus === 'bestaetigt' || subjectStatus === 'vorgeschlagen')) {
+      const count = portraits.get(subjectAccountId) ?? { confirmed: 0, proposed: 0 };
+      if (subjectStatus === 'bestaetigt') count.confirmed++;
+      else count.proposed++;
+      portraits.set(subjectAccountId, count);
+    }
     const sum = totals.get(userId) ?? { photos: 0, videos: 0, bytes: 0 };
     if (type === 'video') sum.videos++;
     else sum.photos++;
@@ -403,6 +439,9 @@ app.get('/admin/accounts', requireTeam, async (c) => {
           createdAt: typeof created === 'string' ? created : created?.toDate().toISOString() ?? '',
           lastSeenAt: user.lastSeenAt ?? null,
           unlimitedUntil: isUnlimitedNow(user.unlimitedUntil) ? user.unlimitedUntil! : null,
+          listNumber: user.listNumber ?? null,
+          portraitConfirmed: portraits.get(doc.id)?.confirmed ?? 0,
+          portraitProposed: portraits.get(doc.id)?.proposed ?? 0,
           ...(totals.get(doc.id) ?? { photos: 0, videos: 0, bytes: 0 }),
         };
       })
@@ -448,6 +487,56 @@ app.delete('/admin/accounts/:id/unlimited', requireTeam, async (c) => {
 
   await ref.update({ unlimitedUntil: null });
   return c.json({ unlimitedUntil: null });
+});
+
+/**
+ * Say who is shown in a photo. The team gives either the number from the
+ * attendance list or an account id, and either confirms it or only saves it
+ * as a suggestion. `none` marks a photo that shows nobody who can be assigned.
+ * Only a confirmed assignment is visible to the person.
+ */
+app.put('/admin/media/:id/subject', requireTeam, async (c) => {
+  const parsed = z
+    .union([
+      z.object({ listNumber: z.number().int().min(1).max(9999), confirm: z.boolean() }),
+      z.object({ accountId: z.string().min(1).max(200), confirm: z.boolean() }),
+      z.object({ none: z.literal(true) }),
+    ])
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Ungueltige Angaben.' }, 400);
+
+  const ref = collections.media.doc(c.req.param('id'));
+  const snapshot = await ref.get();
+  if (!snapshot.exists) return c.json({ error: 'Datei nicht gefunden.' }, 404);
+
+  if ('none' in parsed.data) {
+    await ref.update({ subjectAccountId: null, subjectNumber: null, subjectStatus: 'keine' });
+    return c.json({ subjectAccountId: null, subjectNumber: null, subjectStatus: 'keine' });
+  }
+
+  let accountId: string;
+  let listNumber: number | null;
+  if ('listNumber' in parsed.data) {
+    const match = await collections.users.where('listNumber', '==', parsed.data.listNumber).limit(2).get();
+    if (match.size !== 1) {
+      return c.json({ error: `Nummer ${parsed.data.listNumber} gehoert zu keinem Konto.` }, 404);
+    }
+    accountId = match.docs[0]!.id;
+    listNumber = parsed.data.listNumber;
+  } else {
+    const account = await collections.users.doc(parsed.data.accountId).get();
+    if (!account.exists) return c.json({ error: 'Konto nicht gefunden.' }, 404);
+    accountId = account.id;
+    listNumber = (account.data() as UserDoc).listNumber ?? null;
+  }
+
+  const result = {
+    subjectAccountId: accountId,
+    subjectNumber: listNumber,
+    subjectStatus: parsed.data.confirm ? ('bestaetigt' as const) : ('vorgeschlagen' as const),
+  };
+  await ref.update(result);
+  return c.json(result);
 });
 
 /** Same as the student endpoint, but without the ownership restriction. */
