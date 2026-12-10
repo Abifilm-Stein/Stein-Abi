@@ -29,7 +29,8 @@ app.use(
   '*',
   cors({
     origin: env.allowedOrigins,
-    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    // PUT is needed by PUT /admin/media/:id/subject; without it the browser blocks the preflight.
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
     maxAge: 3600,
   }),
