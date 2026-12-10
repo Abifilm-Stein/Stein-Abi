@@ -68,16 +68,14 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit' | 'ohnefoto';
       </div>
     </div>
 
-    @if (issued(); as code) {
+    @if (issued(); as result) {
       <div class="card mb-6 border-warn p-4" role="status">
-        <p class="text-sm">
-          Neuer Code für <strong>{{ code.name }}</strong
-          >. Er wird nur jetzt angezeigt. Der alte Code gilt nicht mehr.
+        <p class="text-sm" data-testid="mail-note">
+          <strong>{{ result.name }}</strong
+          >: {{ mailNote(result) }}
         </p>
-        <p class="mt-2 font-mono text-2xl font-bold tracking-widest">{{ code.value }}</p>
-        <p class="mt-2 text-sm" data-testid="mail-note">{{ mailNote(code) }}</p>
         <button type="button" class="btn btn-ghost btn-sm mt-3" (click)="issued.set(null)">
-          Notiert, schließen
+          Schließen
         </button>
       </div>
     }
@@ -177,7 +175,7 @@ export class Accounts implements OnInit {
   protected readonly filter = signal<Filter>('alle');
   protected readonly search = signal('');
   protected readonly bytes = formatBytes;
-  protected readonly issued = signal<{ name: string; value: string; mail: CodeMailStatus; mailTo: string | null } | null>(null);
+  protected readonly issued = signal<{ name: string; mail: CodeMailStatus; mailTo: string | null } | null>(null);
   protected readonly resetError = signal<string | null>(null);
 
   protected readonly signedIn = computed(() => this.accounts().filter((a) => a.lastSeenAt).length);
@@ -218,28 +216,31 @@ export class Accounts implements OnInit {
     }
   }
 
-  protected mailNote(issued: { mail: CodeMailStatus; mailTo: string | null }): string {
-    switch (issued.mail) {
+  protected mailNote(result: { mail: CodeMailStatus; mailTo: string | null }): string {
+    switch (result.mail) {
       case 'gesendet':
-        return `Der Code wurde auch per E-Mail an ${issued.mailTo} gesendet.`;
+        return `Der neue Code wurde per E-Mail an ${result.mailTo} gesendet. Du siehst ihn nicht. Der alte Code gilt nicht mehr.`;
       case 'keine_adresse':
-        return 'Für dieses Konto ist keine E-Mail-Adresse gespeichert, es wurde nichts gesendet. Gib den Code selbst weiter.';
+        return 'Für dieses Konto ist keine E-Mail-Adresse gespeichert. Es wurde nichts geändert, der bisherige Code gilt weiter.';
       case 'zu_oft':
-        return 'Es wurden schon mehrere Mails an dieses Konto gesendet (Grenze pro Stunde). Diesmal wurde nichts gesendet. Gib den Code selbst weiter.';
+        return 'Es wurden schon mehrere Mails an dieses Konto gesendet (Grenze pro Stunde). Es wurde nichts geändert, versuche es später noch einmal.';
       case 'nicht_eingerichtet':
-        return 'Der Mail-Versand ist auf dem Server nicht eingerichtet, es wurde nichts gesendet. Gib den Code selbst weiter.';
+        return 'Der Mail-Versand ist auf dem Server nicht eingerichtet. Es wurde nichts geändert, der bisherige Code gilt weiter.';
       default:
-        return `Die E-Mail an ${issued.mailTo ?? 'die gespeicherte Adresse'} konnte nicht gesendet werden. Gib den Code selbst weiter.`;
+        return `Die E-Mail an ${result.mailTo ?? 'die gespeicherte Adresse'} konnte nicht gesendet werden. Es wurde nichts geändert, der bisherige Code gilt weiter.`;
     }
   }
 
   protected async reset(account: AccountSummary): Promise<void> {
-    const mailPart = account.emailMasked
-      ? ` Der neue Code wird per E-Mail an ${account.emailMasked} geschickt, an niemanden sonst.`
-      : ' Für dieses Konto ist keine E-Mail-Adresse gespeichert, es wird nichts gesendet.';
+    if (!account.emailMasked) {
+      this.resetError.set(
+        `Für ${account.name} ist keine E-Mail-Adresse gespeichert. Der Code wird nur per E-Mail verschickt, deshalb geht es hier nicht.`,
+      );
+      return;
+    }
     if (
       !confirm(
-        `Neuen Code für ${account.name} vergeben? Der alte Code funktioniert danach nicht mehr.${mailPart}`,
+        `Neuen Code für ${account.name} per E-Mail an ${account.emailMasked} schicken? Du siehst den Code nicht. Der alte Code funktioniert danach nicht mehr.`,
       )
     ) {
       return;
@@ -247,7 +248,7 @@ export class Accounts implements OnInit {
     this.resetError.set(null);
     try {
       const result = await this.gateway.resetCode(account.id);
-      this.issued.set({ name: account.name, value: result.code, mail: result.mail, mailTo: result.mailTo });
+      this.issued.set({ name: account.name, mail: result.mail, mailTo: result.mailTo });
     } catch {
       this.resetError.set('Der Code konnte nicht erneuert werden.');
     }

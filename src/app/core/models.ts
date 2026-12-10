@@ -131,9 +131,12 @@ export interface WithdrawalRequest {
 /** What happened to the mail with the new code. */
 export type CodeMailStatus = 'gesendet' | 'keine_adresse' | 'nicht_eingerichtet' | 'zu_oft' | 'fehlgeschlagen';
 
-/** Answer to "Neuer Code": the code is always shown once, the mail is a bonus. */
+/**
+ * Answer to "Neuer Code". The new code itself never reaches the team: it goes
+ * by e-mail to the account's own address. If the mail could not go out, nothing
+ * was changed and the old code still works.
+ */
 export interface CodeReset {
-  code: string;
   mail: CodeMailStatus;
   /** Masked address the mail went to (or should have gone to); null if none. */
   mailTo: string | null;
@@ -143,7 +146,6 @@ export interface AccountSummary {
   id: string;
   name: string;
   schoolClass: string;
-  codeHint: string;
   revoked: boolean;
   createdAt: string;
   /** null = has never signed in. */

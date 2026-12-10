@@ -5,7 +5,7 @@ import { AccountSummary, CodeReset } from '../../core/models';
 import { Accounts } from './accounts';
 
 const account = (id: string, name: string, emailMasked: string | null): AccountSummary => ({
-  id, name, schoolClass: 'Q2', codeHint: 'ABCD', revoked: false, createdAt: '', lastSeenAt: null,
+  id, name, schoolClass: 'Q2', revoked: false, createdAt: '', lastSeenAt: null,
   unlimitedUntil: null, listNumber: 1, emailMasked, portraitConfirmed: 0, portraitProposed: 0,
   photos: 0, videos: 0, bytes: 0,
 });
@@ -57,31 +57,34 @@ describe('Accounts page: new code by e-mail', () => {
     expect(root().textContent).toContain('keine E-Mail gespeichert');
   });
 
-  it('asks before sending and names the masked address', async () => {
-    resetCode.mockResolvedValue({ code: 'AAAA-BBBB-CCCC', mail: 'gesendet', mailTo: 'a***@gmail.com' } satisfies CodeReset);
+  it('asks before sending, names the masked address and never shows a code', async () => {
+    resetCode.mockResolvedValue({ mail: 'gesendet', mailTo: 'a***@gmail.com' } satisfies CodeReset);
     await clickNewCode('Anna Mit Adresse');
-    expect(confirmSpy.mock.calls[0]![0]).toContain('per E-Mail an a***@gmail.com geschickt, an niemanden sonst');
+    expect(confirmSpy.mock.calls[0]![0]).toContain('per E-Mail an a***@gmail.com schicken');
+    expect(confirmSpy.mock.calls[0]![0]).toContain('Du siehst den Code nicht');
     expect(resetCode).toHaveBeenCalledWith('a1');
-    expect(root().querySelector('[data-testid="mail-note"]')!.textContent).toContain(
-      'auch per E-Mail an a***@gmail.com gesendet',
-    );
-    expect(root().textContent).toContain('AAAA-BBBB-CCCC');
+    const note = root().querySelector('[data-testid="mail-note"]')!.textContent!;
+    expect(note).toContain('per E-Mail an a***@gmail.com gesendet');
+    expect(note).toContain('Du siehst ihn nicht');
+    // No code-shaped text anywhere on the page.
+    expect(root().textContent).not.toMatch(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/);
   });
 
-  it('says that nothing is sent when no address is stored', async () => {
-    resetCode.mockResolvedValue({ code: 'DDDD-EEEE-FFFF', mail: 'keine_adresse', mailTo: null } satisfies CodeReset);
+  it('does not even call the server for an account without an address', async () => {
     await clickNewCode('Ben Ohne Adresse');
-    expect(confirmSpy.mock.calls[0]![0]).toContain('keine E-Mail-Adresse gespeichert, es wird nichts gesendet');
-    expect(root().querySelector('[data-testid="mail-note"]')!.textContent).toContain('nichts gesendet');
-    expect(root().textContent).toContain('DDDD-EEEE-FFFF');
+    expect(resetCode).not.toHaveBeenCalled();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(root().textContent).toContain('keine E-Mail-Adresse gespeichert');
+    expect(root().textContent).toContain('geht es hier nicht');
   });
 
-  it('still shows the code when the mail failed or was held back', async () => {
-    for (const mail of ['fehlgeschlagen', 'zu_oft', 'nicht_eingerichtet'] as const) {
-      resetCode.mockResolvedValue({ code: 'GGGG-HHHH-JJJJ', mail, mailTo: 'a***@gmail.com' } satisfies CodeReset);
+  it('says nothing was changed when the mail failed or was held back', async () => {
+    for (const mail of ['fehlgeschlagen', 'zu_oft', 'nicht_eingerichtet', 'keine_adresse'] as const) {
+      resetCode.mockResolvedValue({ mail, mailTo: null } satisfies CodeReset);
       await clickNewCode('Anna Mit Adresse');
-      expect(root().textContent).toContain('GGGG-HHHH-JJJJ');
-      expect(root().querySelector('[data-testid="mail-note"]')!.textContent).toContain('Gib den Code selbst weiter');
+      const note = root().querySelector('[data-testid="mail-note"]')!.textContent!;
+      expect(note).toContain('Es wurde nichts geändert');
+      expect(root().textContent).not.toMatch(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/);
     }
   });
 

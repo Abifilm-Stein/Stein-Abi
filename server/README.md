@@ -175,11 +175,12 @@ Datenbank, die sie irgendwann preisgibt.
 
 ### Code per E-Mail (Brevo)
 
-„Neuer Code“ im Admin-Bereich schickt den Code zusätzlich an die E-Mail-Adresse,
-die im Konto (`users.email`) steht, und nur dorthin. Ohne gespeicherte Adresse
-oder ohne `BREVO_API_KEY` wird nichts gesendet, der Code erscheint trotzdem
-einmal auf dem Bildschirm. Die Antwort enthält nur die verkürzte Adresse
-(`m***@gmail.com`). In Brevo muss unter „Zugelassene IPs“ die Prüfung für
+„Neuer Code“ im Admin-Bereich schickt den Code ausschließlich per E-Mail an die
+Adresse, die im Konto (`users.email`) steht. Das Team sieht den Code nie: Er steht
+weder in der Antwort noch im Log. Die Mail geht zuerst raus, erst danach wird der
+neue Code gespeichert; ohne Adresse, ohne `BREVO_API_KEY`, bei Limit oder Fehler
+bleibt alles unverändert und der alte Code gilt weiter. Die Antwort enthält nur die
+verkürzte Adresse (`m***@gmail.com`). In Brevo muss unter „Zugelassene IPs“ die Prüfung für
 API-Schlüssel ausgeschaltet sein, weil Cloud Run keine feste IP hat.
 
 Eine Schule teilt sich meist eine öffentliche IP, deshalb sind die IP-Grenzen

@@ -436,7 +436,6 @@ app.get('/admin/accounts', requireTeam, async (c) => {
           id: doc.id,
           name: user.username,
           schoolClass: user.schoolClass ?? '',
-          codeHint: user.codeHint ?? '',
           revoked: user.revoked === true,
           createdAt: typeof created === 'string' ? created : created?.toDate().toISOString() ?? '',
           lastSeenAt: user.lastSeenAt ?? null,
@@ -456,52 +455,42 @@ app.get('/admin/accounts', requireTeam, async (c) => {
 type CodeMailStatus = 'gesendet' | 'keine_adresse' | 'nicht_eingerichtet' | 'zu_oft' | 'fehlgeschlagen';
 
 /**
- * Mail the new code to the address stored on this one account. Never throws:
- * the code has already been changed, so the team must always get it on screen.
- */
-async function mailNewCode(accountId: string, user: UserDoc, code: string): Promise<CodeMailStatus> {
-  const address = user.email?.trim().toLowerCase() ?? '';
-  if (!EMAIL_PATTERN.test(address)) return 'keine_adresse';
-  if (!env.brevoApiKey) return 'nicht_eingerichtet';
-
-  const allowed = await db.runTransaction((tx) =>
-    consumeQuotas(tx, [{ key: `codemail_${accountId}`, limit: env.codeMailsPerHour, windowHours: 1 }]),
-  );
-  if (!allowed) return 'zu_oft';
-
-  try {
-    await sendMail(env.brevoApiKey, { email: address, name: user.username }, codeMail(user.username, code, true));
-    return 'gesendet';
-  } catch (error) {
-    // Neither the code nor the address goes into the log.
-    console.error('code mail failed:', error instanceof Error ? error.message : 'unknown');
-    return 'fehlgeschlagen';
-  }
-}
-
-/**
  * Issue a new code for one account, for when a printed one is lost or does not
- * work. The old code stops working at once. The new code is returned exactly
- * once and only its hash is stored. If the account has an e-mail address the
- * code is also mailed to that one address, never to anybody else.
+ * work. The code goes by e-mail to the address stored on that one account and
+ * nowhere else: the team never sees it, it is not in the response, not in the
+ * log. Only its hash is stored.
+ *
+ * Order matters. The mail goes out first and the code is stored only once Brevo
+ * has accepted it. If anything fails before that, nothing changes and the old
+ * code keeps working, so nobody is locked out by a failed mail.
  */
 app.post('/admin/accounts/:id/reset-code', requireTeam, async (c) => {
   const ref = collections.users.doc(c.req.param('id'));
   const snapshot = await ref.get();
   if (!snapshot.exists) return c.json({ error: 'Nicht gefunden.' }, 404);
   const user = snapshot.data() as UserDoc;
+  const notSent = (mail: CodeMailStatus) => c.json({ mail, mailTo: null as string | null });
+
+  const address = user.email?.trim().toLowerCase() ?? '';
+  if (!EMAIL_PATTERN.test(address)) return notSent('keine_adresse');
+  if (!env.brevoApiKey) return notSent('nicht_eingerichtet');
+
+  const allowed = await db.runTransaction((tx) =>
+    consumeQuotas(tx, [{ key: `codemail_${snapshot.id}`, limit: env.codeMailsPerHour, windowHours: 1 }]),
+  );
+  if (!allowed) return notSent('zu_oft');
 
   const code = generateCode();
-  await ref.update({ codeHash: await hashCode(code), codeHint: code.slice(0, 4), revoked: false });
-  const formatted = formatCode(code);
+  try {
+    await sendMail(env.brevoApiKey, { email: address, name: user.username }, codeMail(user.username, formatCode(code), true));
+  } catch (error) {
+    // Neither the code nor the address goes into the log.
+    console.error('code mail failed:', error instanceof Error ? error.message : 'unknown');
+    return c.json({ mail: 'fehlgeschlagen' as const, mailTo: maskEmail(address) });
+  }
 
-  const mail = await mailNewCode(snapshot.id, user, formatted);
-  const address = user.email?.trim() ?? '';
-  return c.json({
-    code: formatted,
-    mail,
-    mailTo: mail === 'gesendet' || mail === 'fehlgeschlagen' ? maskEmail(address) : null,
-  });
+  await ref.update({ codeHash: await hashCode(code), codeHint: code.slice(0, 4), revoked: false });
+  return c.json({ mail: 'gesendet' as const, mailTo: maskEmail(address) });
 });
 
 /**
