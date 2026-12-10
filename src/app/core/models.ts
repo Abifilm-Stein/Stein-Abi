@@ -128,6 +128,17 @@ export interface WithdrawalRequest {
 }
 
 /** One row of the team's account overview. */
+/** What happened to the mail with the new code. */
+export type CodeMailStatus = 'gesendet' | 'keine_adresse' | 'nicht_eingerichtet' | 'zu_oft' | 'fehlgeschlagen';
+
+/** Answer to "Neuer Code": the code is always shown once, the mail is a bonus. */
+export interface CodeReset {
+  code: string;
+  mail: CodeMailStatus;
+  /** Masked address the mail went to (or should have gone to); null if none. */
+  mailTo: string | null;
+}
+
 export interface AccountSummary {
   id: string;
   name: string;
@@ -141,6 +152,8 @@ export interface AccountSummary {
   unlimitedUntil: string | null;
   /** Number on the attendance list (and on the number plate in the portrait). */
   listNumber: number | null;
+  /** Address for the code mail, masked ("m***@gmail.com"); null = none stored. The full address never reaches the browser. */
+  emailMasked: string | null;
   /** Photos of this person the team has confirmed / only suggested. */
   portraitConfirmed: number;
   portraitProposed: number;

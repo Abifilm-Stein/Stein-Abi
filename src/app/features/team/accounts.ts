@@ -1,7 +1,7 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MediaGateway } from '../../core/media/media-gateway';
-import { AccountSummary } from '../../core/models';
+import { AccountSummary, CodeMailStatus } from '../../core/models';
 import { formatBytes } from '../../core/upload/file-validation';
 
 type Filter = 'alle' | 'nie' | 'ohne' | 'mit' | 'ohnefoto';
@@ -75,6 +75,7 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit' | 'ohnefoto';
           >. Er wird nur jetzt angezeigt. Der alte Code gilt nicht mehr.
         </p>
         <p class="mt-2 font-mono text-2xl font-bold tracking-widest">{{ code.value }}</p>
+        <p class="mt-2 text-sm" data-testid="mail-note">{{ mailNote(code) }}</p>
         <button type="button" class="btn btn-ghost btn-sm mt-3" (click)="issued.set(null)">
           Notiert, schließen
         </button>
@@ -122,6 +123,9 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit' | 'ohnefoto';
                   @if (a.revoked) {
                     <span class="ml-1 text-xs text-muted">(gesperrt)</span>
                   }
+                  <span class="block text-xs font-normal text-muted">
+                    {{ a.emailMasked ? '✉ ' + a.emailMasked : 'keine E-Mail gespeichert' }}
+                  </span>
                 </td>
                 <td class="p-3">{{ a.schoolClass }}</td>
                 <td class="p-3">
@@ -173,7 +177,7 @@ export class Accounts implements OnInit {
   protected readonly filter = signal<Filter>('alle');
   protected readonly search = signal('');
   protected readonly bytes = formatBytes;
-  protected readonly issued = signal<{ name: string; value: string } | null>(null);
+  protected readonly issued = signal<{ name: string; value: string; mail: CodeMailStatus; mailTo: string | null } | null>(null);
   protected readonly resetError = signal<string | null>(null);
 
   protected readonly signedIn = computed(() => this.accounts().filter((a) => a.lastSeenAt).length);
@@ -214,13 +218,36 @@ export class Accounts implements OnInit {
     }
   }
 
+  protected mailNote(issued: { mail: CodeMailStatus; mailTo: string | null }): string {
+    switch (issued.mail) {
+      case 'gesendet':
+        return `Der Code wurde auch per E-Mail an ${issued.mailTo} gesendet.`;
+      case 'keine_adresse':
+        return 'Für dieses Konto ist keine E-Mail-Adresse gespeichert, es wurde nichts gesendet. Gib den Code selbst weiter.';
+      case 'zu_oft':
+        return 'Es wurden schon mehrere Mails an dieses Konto gesendet (Grenze pro Stunde). Diesmal wurde nichts gesendet. Gib den Code selbst weiter.';
+      case 'nicht_eingerichtet':
+        return 'Der Mail-Versand ist auf dem Server nicht eingerichtet, es wurde nichts gesendet. Gib den Code selbst weiter.';
+      default:
+        return `Die E-Mail an ${issued.mailTo ?? 'die gespeicherte Adresse'} konnte nicht gesendet werden. Gib den Code selbst weiter.`;
+    }
+  }
+
   protected async reset(account: AccountSummary): Promise<void> {
-    if (!confirm(`Neuen Code für ${account.name} vergeben? Der alte Code funktioniert danach nicht mehr.`)) {
+    const mailPart = account.emailMasked
+      ? ` Der neue Code wird per E-Mail an ${account.emailMasked} geschickt, an niemanden sonst.`
+      : ' Für dieses Konto ist keine E-Mail-Adresse gespeichert, es wird nichts gesendet.';
+    if (
+      !confirm(
+        `Neuen Code für ${account.name} vergeben? Der alte Code funktioniert danach nicht mehr.${mailPart}`,
+      )
+    ) {
       return;
     }
     this.resetError.set(null);
     try {
-      this.issued.set({ name: account.name, value: await this.gateway.resetCode(account.id) });
+      const result = await this.gateway.resetCode(account.id);
+      this.issued.set({ name: account.name, value: result.code, mail: result.mail, mailTo: result.mailTo });
     } catch {
       this.resetError.set('Der Code konnte nicht erneuert werden.');
     }

@@ -6,7 +6,7 @@ import { Assignment } from './assignment';
 
 const account = (id: string, name: string, listNumber: number): AccountSummary => ({
   id, name, schoolClass: 'Q2', codeHint: '', revoked: false, createdAt: '', lastSeenAt: null,
-  unlimitedUntil: null, listNumber, portraitConfirmed: 0, portraitProposed: 0,
+  unlimitedUntil: null, listNumber, emailMasked: null, portraitConfirmed: 0, portraitProposed: 0,
   photos: 0, videos: 0, bytes: 0,
 });
 

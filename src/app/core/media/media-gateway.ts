@@ -6,6 +6,7 @@ import { SessionService } from '../account/session.service';
 import { CONSENT_VERSION } from '../config';
 import {
   AccountSummary,
+  CodeReset,
   MediaDraft,
   MediaItem,
   PortraitItem,
@@ -51,7 +52,7 @@ export abstract class MediaGateway {
   abstract listAccounts(): Promise<AccountSummary[]>;
   /** Say who is shown in a photo (or that nobody can be assigned). */
   abstract setSubject(mediaId: string, input: SubjectInput): Promise<{ subjectAccountId: string | null; subjectNumber: number | null; subjectStatus: SubjectStatus }>;
-  abstract resetCode(accountId: string): Promise<string>;
+  abstract resetCode(accountId: string): Promise<CodeReset>;
   /** Lift the upload limit of one account for 24 hours (true) or end that early (false). Returns the end time or null. */
   abstract setUnlimited(accountId: string, enabled: boolean): Promise<string | null>;
   abstract listWithdrawals(): Promise<WithdrawalRequest[]>;
@@ -180,15 +181,14 @@ export class HttpMediaGateway implements MediaGateway {
     );
   }
 
-  async resetCode(accountId: string): Promise<string> {
-    const result = await firstValueFrom(
-      this.http.post<{ code: string }>(
+  resetCode(accountId: string) {
+    return firstValueFrom(
+      this.http.post<CodeReset>(
         `${this.base}/admin/accounts/${accountId}/reset-code`,
         {},
         { headers: this.teamHeaders() },
       ),
     );
-    return result.code;
   }
 
   async setUnlimited(accountId: string, enabled: boolean): Promise<string | null> {
@@ -324,7 +324,7 @@ export class LocalMediaGateway implements MediaGateway {
     return [];
   }
 
-  async resetCode(): Promise<string> {
+  async resetCode(): Promise<CodeReset> {
     throw new Error('Im Demo-Modus gibt es keine Konten.');
   }
 

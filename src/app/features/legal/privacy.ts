@@ -110,8 +110,8 @@ import {
             angemeldet hat, damit niemand ohne Zugang bleibt
           </li>
           <li>
-            deine E-Mail-Adresse, nur um dir den Code zu schicken (siehe Abschnitt 5). Sie
-            wird nicht in der Datenbank der Website gespeichert
+            deine E-Mail-Adresse. Wir speichern sie bei deinem Konto, damit das Team dir
+            einen neuen Code schicken kann, wenn du deinen verloren hast (siehe Abschnitt 5)
           </li>
         </ul>
         <h3 class="mb-1 font-semibold">Technische Daten</h3>
@@ -161,14 +161,17 @@ import {
           Für den Upload bekommst du von uns eine E-Mail mit deinem persönlichen Code. Er ist
           deine Anmeldung: Wir speichern dafür
           <strong class="text-ink">kein Passwort</strong>, sondern nur deinen Namen, deine
-          Stufe und die Prüfsumme des Codes.
+          Stufe, deine E-Mail-Adresse und die Prüfsumme des Codes.
         </p>
         <p class="mb-2 text-muted">
           Zum Versand der E-Mail nutzen wir den Dienst Brevo (siehe Abschnitt 7). Deine
           Adresse und dein Code werden dabei an den Dienst übermittelt. Brevo führt ein
           Versandprotokoll, in dem die Adresse und der Zeitpunkt des Versands stehen.
-          Danach nutzen wir die Adresse nicht mehr. Wir schicken keine Werbung und
-          verwenden sie nicht für andere Zwecke.
+          Wir nutzen die Adresse nur, um dir deinen Code zu schicken: beim ersten Mal und
+          später, wenn das Team dir einen neuen Code ausstellt, zum Beispiel weil du deinen
+          verloren hast. Dabei geht die Mail nur an dich. Wir schicken keine Werbung und
+          verwenden die Adresse nicht für andere Zwecke. Das Team sieht sie in der
+          Verwaltung nur verkürzt, zum Beispiel „m***@gmail.com“.
         </p>
         <p class="text-muted">
           Über den Code sehen wir, welche Beiträge zu dir gehören. Das ist die Grundlage
@@ -247,7 +250,8 @@ import {
             Server-Protokolle der Dienstleister: nur kurz, in der Regel bis zu 30 Tage.
           </li>
           <li>
-            Die Prüfsummen zur Missbrauchsbegrenzung und der Versandverlauf bei Brevo werden
+            Die Prüfsummen zur Missbrauchsbegrenzung, deine gespeicherte E-Mail-Adresse und
+            der Versandverlauf bei Brevo werden
             spätestens zusammen mit den übrigen Daten gelöscht.
           </li>
         </ul>

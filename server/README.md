@@ -170,7 +170,17 @@ Datenbank, die sie irgendwann preisgibt.
 | Schüler-Logins pro IP und Stunde | 300 | `LOGIN_ATTEMPTS_PER_HOUR` |
 | Sitzungsdauer | 12 h, mit „Angemeldet bleiben“ 7 Tage | `SESSION_TTL_HOURS`, `REMEMBER_TTL_HOURS` |
 | Team-Logins pro IP und Stunde | 10 | `TEAM_LOGIN_ATTEMPTS_PER_HOUR` |
+| Code-Mails pro Konto und Stunde | 3 (nur „Neuer Code“, nur an die Adresse dieses Kontos) | `CODE_MAILS_PER_HOUR` |
 | Cloud-Run-Instanzen | höchstens 3 | `deploy.sh` |
+
+### Code per E-Mail (Brevo)
+
+„Neuer Code“ im Admin-Bereich schickt den Code zusätzlich an die E-Mail-Adresse,
+die im Konto (`users.email`) steht, und nur dorthin. Ohne gespeicherte Adresse
+oder ohne `BREVO_API_KEY` wird nichts gesendet, der Code erscheint trotzdem
+einmal auf dem Bildschirm. Die Antwort enthält nur die verkürzte Adresse
+(`m***@gmail.com`). In Brevo muss unter „Zugelassene IPs“ die Prüfung für
+API-Schlüssel ausgeschaltet sein, weil Cloud Run keine feste IP hat.
 
 Eine Schule teilt sich meist eine öffentliche IP, deshalb sind die IP-Grenzen
 großzügig. Die eigentliche Obergrenze setzt das Konto-Limit.

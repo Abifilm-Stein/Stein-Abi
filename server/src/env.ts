@@ -50,6 +50,12 @@ export const env = {
   /** Salts the code and IP hashes. Changing it invalidates both. */
   hashSalt: required('HASH_SALT'),
 
+  /** Brevo API key for the code mails. Optional: without it the admin page just shows the new code. */
+  brevoApiKey: process.env['BREVO_API_KEY']?.trim() ?? '',
+
+  /** How many code mails one account can get per hour (so the button cannot be used to spam a person). */
+  codeMailsPerHour: optionalInt('CODE_MAILS_PER_HOUR', 3),
+
   /** How long a student session lasts. */
   sessionTtlHours: optionalInt('SESSION_TTL_HOURS', 12),
 

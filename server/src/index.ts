@@ -17,6 +17,7 @@ import {
   signedUrlFor,
   type MediaDoc,
 } from './media.js';
+import { codeMail, EMAIL_PATTERN, maskEmail, sendMail } from './mail.js';
 import { formatCode, generateCode, hashCode, hashIp, issueToken, readTeamToken, readToken, signIn, signInTeam, type Session } from './session.js';
 
 /** Keep in sync with CONSENT_VERSION in src/app/core/config.ts. */
@@ -441,6 +442,8 @@ app.get('/admin/accounts', requireTeam, async (c) => {
           lastSeenAt: user.lastSeenAt ?? null,
           unlimitedUntil: isUnlimitedNow(user.unlimitedUntil) ? user.unlimitedUntil! : null,
           listNumber: user.listNumber ?? null,
+          // Only the masked form leaves the server; the full address stays in Firestore.
+          emailMasked: EMAIL_PATTERN.test(user.email?.trim() ?? '') ? maskEmail(user.email.trim()) : null,
           portraitConfirmed: portraits.get(doc.id)?.confirmed ?? 0,
           portraitProposed: portraits.get(doc.id)?.proposed ?? 0,
           ...(totals.get(doc.id) ?? { photos: 0, videos: 0, bytes: 0 }),
@@ -450,19 +453,55 @@ app.get('/admin/accounts', requireTeam, async (c) => {
   );
 });
 
+type CodeMailStatus = 'gesendet' | 'keine_adresse' | 'nicht_eingerichtet' | 'zu_oft' | 'fehlgeschlagen';
+
+/**
+ * Mail the new code to the address stored on this one account. Never throws:
+ * the code has already been changed, so the team must always get it on screen.
+ */
+async function mailNewCode(accountId: string, user: UserDoc, code: string): Promise<CodeMailStatus> {
+  const address = user.email?.trim().toLowerCase() ?? '';
+  if (!EMAIL_PATTERN.test(address)) return 'keine_adresse';
+  if (!env.brevoApiKey) return 'nicht_eingerichtet';
+
+  const allowed = await db.runTransaction((tx) =>
+    consumeQuotas(tx, [{ key: `codemail_${accountId}`, limit: env.codeMailsPerHour, windowHours: 1 }]),
+  );
+  if (!allowed) return 'zu_oft';
+
+  try {
+    await sendMail(env.brevoApiKey, { email: address, name: user.username }, codeMail(user.username, code, true));
+    return 'gesendet';
+  } catch (error) {
+    // Neither the code nor the address goes into the log.
+    console.error('code mail failed:', error instanceof Error ? error.message : 'unknown');
+    return 'fehlgeschlagen';
+  }
+}
+
 /**
  * Issue a new code for one account, for when a printed one is lost or does not
  * work. The old code stops working at once. The new code is returned exactly
- * once and only its hash is stored.
+ * once and only its hash is stored. If the account has an e-mail address the
+ * code is also mailed to that one address, never to anybody else.
  */
 app.post('/admin/accounts/:id/reset-code', requireTeam, async (c) => {
   const ref = collections.users.doc(c.req.param('id'));
   const snapshot = await ref.get();
   if (!snapshot.exists) return c.json({ error: 'Nicht gefunden.' }, 404);
+  const user = snapshot.data() as UserDoc;
 
   const code = generateCode();
   await ref.update({ codeHash: await hashCode(code), codeHint: code.slice(0, 4), revoked: false });
-  return c.json({ code: formatCode(code) });
+  const formatted = formatCode(code);
+
+  const mail = await mailNewCode(snapshot.id, user, formatted);
+  const address = user.email?.trim() ?? '';
+  return c.json({
+    code: formatted,
+    mail,
+    mailTo: mail === 'gesendet' || mail === 'fehlgeschlagen' ? maskEmail(address) : null,
+  });
 });
 
 /**
