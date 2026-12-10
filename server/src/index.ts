@@ -492,7 +492,8 @@ app.delete('/admin/accounts/:id/unlimited', requireTeam, async (c) => {
 /**
  * Say who is shown in a photo. The team gives either the number from the
  * attendance list or an account id, and either confirms it or only saves it
- * as a suggestion. `none` marks a photo that shows nobody who can be assigned.
+ * as a suggestion. `none` marks a photo that shows nobody who can be assigned,
+ * `reject` says the current suggestion is wrong and must be looked at again.
  * Only a confirmed assignment is visible to the person.
  */
 app.put('/admin/media/:id/subject', requireTeam, async (c) => {
@@ -501,6 +502,7 @@ app.put('/admin/media/:id/subject', requireTeam, async (c) => {
       z.object({ listNumber: z.number().int().min(1).max(9999), confirm: z.boolean() }),
       z.object({ accountId: z.string().min(1).max(200), confirm: z.boolean() }),
       z.object({ none: z.literal(true) }),
+      z.object({ reject: z.literal(true) }),
     ])
     .safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'Ungueltige Angaben.' }, 400);
@@ -508,6 +510,17 @@ app.put('/admin/media/:id/subject', requireTeam, async (c) => {
   const ref = collections.media.doc(c.req.param('id'));
   const snapshot = await ref.get();
   if (!snapshot.exists) return c.json({ error: 'Datei nicht gefunden.' }, 404);
+
+  if ('reject' in parsed.data) {
+    // The wrong number stays in subjectNumber so it is clear what was rejected;
+    // the account link goes, so the photo counts for nobody.
+    await ref.update({ subjectAccountId: null, subjectStatus: 'abgelehnt' });
+    return c.json({
+      subjectAccountId: null,
+      subjectNumber: (snapshot.data() as MediaDoc).subjectNumber ?? null,
+      subjectStatus: 'abgelehnt' as const,
+    });
+  }
 
   if ('none' in parsed.data) {
     await ref.update({ subjectAccountId: null, subjectNumber: null, subjectStatus: 'keine' });

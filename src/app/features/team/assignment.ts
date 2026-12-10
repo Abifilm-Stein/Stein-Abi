@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { MediaGateway } from '../../core/media/media-gateway';
 import { AccountSummary, MediaItem, subjectState } from '../../core/models';
 
-type Filter = 'offen' | 'bestaetigt' | 'keine' | 'alle';
+type Filter = 'offen' | 'bestaetigt' | 'keine' | 'abgelehnt' | 'alle';
 
 const PAGE = 12;
 
@@ -31,10 +31,14 @@ const PAGE = 12;
       </div>
     </div>
 
-    <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
       <div class="card p-4">
         <p class="text-2xl font-bold">{{ count().offen }}</p>
         <p class="text-xs text-muted">noch zu prüfen</p>
+      </div>
+      <div class="card p-4">
+        <p class="text-2xl font-bold">{{ count().abgelehnt }}</p>
+        <p class="text-xs text-muted">abgelehnt, wird neu geprüft</p>
       </div>
       <div class="card p-4">
         <p class="text-2xl font-bold">{{ count().bestaetigt }}</p>
@@ -59,6 +63,7 @@ const PAGE = 12;
         (change)="setFilter($event)"
       >
         <option value="offen">Noch zu prüfen</option>
+        <option value="abgelehnt">Abgelehnt (Claude prüft neu)</option>
         <option value="bestaetigt">Bestätigt</option>
         <option value="keine">Ohne erkennbare Person</option>
         <option value="alle">Alle Fotos</option>
@@ -149,6 +154,14 @@ const PAGE = 12;
                 <button
                   type="button"
                   class="btn btn-ghost btn-sm"
+                  [disabled]="busy().has(item.id) || !canReject(item)"
+                  (click)="reject(item)"
+                >
+                  Falsch, nochmal prüfen
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
                   [disabled]="busy().has(item.id) || state(item) === 'keine'"
                   (click)="none(item)"
                 >
@@ -194,11 +207,12 @@ export class Assignment implements OnInit {
   private readonly byId = computed(() => new Map(this.accounts().map((a) => [a.id, a])));
 
   protected readonly count = computed(() => {
-    const total = { offen: 0, bestaetigt: 0, keine: 0 };
+    const total = { offen: 0, bestaetigt: 0, keine: 0, abgelehnt: 0 };
     for (const item of this.items()) {
       const state = subjectState(item);
       if (state === 'bestaetigt') total.bestaetigt++;
       else if (state === 'keine') total.keine++;
+      else if (state === 'abgelehnt') total.abgelehnt++;
       else total.offen++;
     }
     return total;
@@ -259,6 +273,8 @@ export class Assignment implements OnInit {
         return 'bestätigt';
       case 'keine':
         return 'niemand erkennbar';
+      case 'abgelehnt':
+        return 'abgelehnt, wird neu geprüft';
       case 'vorgeschlagen':
         return 'Vorschlag, bitte prüfen';
       default:
@@ -300,6 +316,17 @@ export class Assignment implements OnInit {
     await this.save(item, () =>
       this.gateway.setSubject(item.id, { listNumber: person.listNumber!, confirm: true }),
     );
+  }
+
+  /** Only a suggestion or a confirmation can be wrong. */
+  protected canReject(item: MediaItem): boolean {
+    const state = subjectState(item);
+    return state === 'vorgeschlagen' || state === 'bestaetigt';
+  }
+
+  protected async reject(item: MediaItem): Promise<void> {
+    if (!this.canReject(item)) return;
+    await this.save(item, () => this.gateway.setSubject(item.id, { reject: true }));
   }
 
   protected async none(item: MediaItem): Promise<void> {

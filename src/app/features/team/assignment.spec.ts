@@ -69,6 +69,27 @@ describe('Assignment page', () => {
     expect(setSubject).toHaveBeenCalledWith('p1', { listNumber: 53, confirm: true });
   });
 
+  it('marks a suggestion as rejected without confirming it', async () => {
+    setSubject.mockResolvedValue({ subjectAccountId: null, subjectNumber: 53, subjectStatus: 'abgelehnt' });
+    const rejectButton = buttons().find((b) => b.textContent?.includes('Falsch'))!;
+    expect(rejectButton.disabled).toBe(false);
+    rejectButton.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(setSubject).toHaveBeenCalledWith('p1', { reject: true });
+    expect(setSubject).not.toHaveBeenCalledWith('p1', expect.objectContaining({ confirm: true }));
+    // A rejected photo leaves the list of open photos.
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('article').length).toBe(1);
+  });
+
+  it('does not offer "Falsch" for a photo without any suggestion', () => {
+    const cards = (fixture.nativeElement as HTMLElement).querySelectorAll('article');
+    const reject = Array.from(cards[1]!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Falsch'),
+    ) as HTMLButtonElement;
+    expect(reject.disabled).toBe(true);
+  });
+
   it('keeps Bestätigen disabled while no valid number is entered', () => {
     const cards = (fixture.nativeElement as HTMLElement).querySelectorAll('article');
     const second = cards[1]!.querySelector('button') as HTMLButtonElement; // p2: no suggestion

@@ -82,8 +82,9 @@ export interface MediaDoc {
   subjectAccountId?: string | null;
   subjectNumber?: number | null;
   /** vorgeschlagen = guess, waiting for the team. bestaetigt = the team checked it.
-   * keine = the team checked and nobody can be assigned. */
-  subjectStatus?: 'vorgeschlagen' | 'bestaetigt' | 'keine' | null;
+   * keine = the team checked and nobody can be assigned.
+   * abgelehnt = the team says the suggestion is wrong; it has to be looked at again. */
+  subjectStatus?: 'vorgeschlagen' | 'bestaetigt' | 'keine' | 'abgelehnt' | null;
 }
 
 /* -------------------------------------------------------------------------

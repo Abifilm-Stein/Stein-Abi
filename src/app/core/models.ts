@@ -69,15 +69,16 @@ export interface MediaItem extends MediaMetadata {
 /**
  * vorgeschlagen: a guess that still has to be checked. bestaetigt: the team
  * checked it, only then does the person see the photo. keine: checked, nobody
- * can be assigned.
+ * can be assigned. abgelehnt: the suggestion was wrong, it will be looked at again.
  */
-export type SubjectStatus = 'vorgeschlagen' | 'bestaetigt' | 'keine';
+export type SubjectStatus = 'vorgeschlagen' | 'bestaetigt' | 'keine' | 'abgelehnt';
 
 /** What the team sends to say who is shown in a photo. */
 export type SubjectInput =
   | { listNumber: number; confirm: boolean }
   | { accountId: string; confirm: boolean }
-  | { none: true };
+  | { none: true }
+  | { reject: true };
 
 /** A confirmed photo of the signed-in person. */
 export interface PortraitItem {
