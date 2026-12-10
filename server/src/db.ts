@@ -37,6 +37,9 @@ export const collections = {
 export interface UserDoc {
   username: string;
   email: string;
+  /** Team user and time when the team typed in the address (not set for addresses imported from a list). */
+  emailSetBy?: string;
+  emailSetAt?: string;
   profileImageUrl: string;
   createdAt: FirebaseFirestore.Timestamp | string;
 

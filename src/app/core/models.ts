@@ -156,6 +156,9 @@ export interface AccountSummary {
   listNumber: number | null;
   /** Address for the code mail, masked ("m***@gmail.com"); null = none stored. The full address never reaches the browser. */
   emailMasked: string | null;
+  /** Team user and time when the team typed the address in; null for addresses that came with the account. */
+  emailSetBy: string | null;
+  emailSetAt: string | null;
   /** Photos of this person the team has confirmed / only suggested. */
   portraitConfirmed: number;
   portraitProposed: number;

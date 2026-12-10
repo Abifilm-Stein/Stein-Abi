@@ -52,7 +52,8 @@ export abstract class MediaGateway {
   abstract listAccounts(): Promise<AccountSummary[]>;
   /** Say who is shown in a photo (or that nobody can be assigned). */
   abstract setSubject(mediaId: string, input: SubjectInput): Promise<{ subjectAccountId: string | null; subjectNumber: number | null; subjectStatus: SubjectStatus }>;
-  abstract resetCode(accountId: string): Promise<CodeReset>;
+  /** Mail a new code to the stored address, or to `email` (which is then saved on the account). */
+  abstract resetCode(accountId: string, email?: string): Promise<CodeReset>;
   /** Lift the upload limit of one account for 24 hours (true) or end that early (false). Returns the end time or null. */
   abstract setUnlimited(accountId: string, enabled: boolean): Promise<string | null>;
   abstract listWithdrawals(): Promise<WithdrawalRequest[]>;
@@ -181,11 +182,11 @@ export class HttpMediaGateway implements MediaGateway {
     );
   }
 
-  resetCode(accountId: string) {
+  resetCode(accountId: string, email?: string) {
     return firstValueFrom(
       this.http.post<CodeReset>(
         `${this.base}/admin/accounts/${accountId}/reset-code`,
-        {},
+        email ? { email } : {},
         { headers: this.teamHeaders() },
       ),
     );

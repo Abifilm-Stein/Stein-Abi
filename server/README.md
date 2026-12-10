@@ -180,7 +180,9 @@ Adresse, die im Konto (`users.email`) steht. Das Team sieht den Code nie: Er ste
 weder in der Antwort noch im Log. Die Mail geht zuerst raus, erst danach wird der
 neue Code gespeichert; ohne Adresse, ohne `BREVO_API_KEY`, bei Limit oder Fehler
 bleibt alles unverändert und der alte Code gilt weiter. Die Antwort enthält nur die
-verkürzte Adresse (`m***@gmail.com`). In Brevo muss unter „Zugelassene IPs“ die Prüfung für
+verkürzte Adresse (`m***@gmail.com`). Das Team kann beim Verschicken auch eine Adresse
+eintippen (`{ "email": "…" }`); sie wird dann im Konto gespeichert, zusammen mit
+`emailSetBy` und `emailSetAt`. In Brevo muss unter „Zugelassene IPs“ die Prüfung für
 API-Schlüssel ausgeschaltet sein, weil Cloud Run keine feste IP hat.
 
 Eine Schule teilt sich meist eine öffentliche IP, deshalb sind die IP-Grenzen

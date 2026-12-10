@@ -169,7 +169,7 @@ import {
           Versandprotokoll, in dem die Adresse und der Zeitpunkt des Versands stehen.
           Wir nutzen die Adresse nur, um dir deinen Code zu schicken: beim ersten Mal und
           später, wenn das Team dir einen neuen Code ausstellt, zum Beispiel weil du deinen
-          verloren hast. Dabei geht die Mail nur an dich, das Team sieht den Code nicht. Wir schicken keine Werbung und
+          verloren hast. Dabei geht die Mail nur an dich, das Team sieht den Code nicht. Ist bei deinem Konto noch keine Adresse hinterlegt, trägt das Team sie ein, wenn du sie ihm nennst, und vermerkt dabei, wer sie eingetragen hat. Wir schicken keine Werbung und
           verwenden die Adresse nicht für andere Zwecke. Das Team sieht sie in der
           Verwaltung nur verkürzt, zum Beispiel „m***@gmail.com“.
         </p>

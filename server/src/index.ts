@@ -23,7 +23,7 @@ import { formatCode, generateCode, hashCode, hashIp, issueToken, readTeamToken, 
 /** Keep in sync with CONSENT_VERSION in src/app/core/config.ts. */
 const CONSENT_VERSION = '2026-11-08-2';
 
-type Vars = { session: Session };
+type Vars = { session: Session; team: string };
 const app = new Hono<{ Variables: Vars }>();
 
 app.use(
@@ -76,6 +76,7 @@ const requireTeam = createMiddleware<{ Variables: Vars }>(async (c, next) => {
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   const email = token ? await readTeamToken(token) : null;
   if (!email) return c.json({ error: 'Nur fuer das Abifilm-Team.' }, 403);
+  c.set('team', email);
   await next();
 });
 
@@ -443,6 +444,8 @@ app.get('/admin/accounts', requireTeam, async (c) => {
           listNumber: user.listNumber ?? null,
           // Only the masked form leaves the server; the full address stays in Firestore.
           emailMasked: EMAIL_PATTERN.test(user.email?.trim() ?? '') ? maskEmail(user.email.trim()) : null,
+          emailSetBy: user.emailSetBy ?? null,
+          emailSetAt: user.emailSetAt ?? null,
           portraitConfirmed: portraits.get(doc.id)?.confirmed ?? 0,
           portraitProposed: portraits.get(doc.id)?.proposed ?? 0,
           ...(totals.get(doc.id) ?? { photos: 0, videos: 0, bytes: 0 }),
@@ -456,22 +459,33 @@ type CodeMailStatus = 'gesendet' | 'keine_adresse' | 'nicht_eingerichtet' | 'zu_
 
 /**
  * Issue a new code for one account, for when a printed one is lost or does not
- * work. The code goes by e-mail to the address stored on that one account and
- * nowhere else: the team never sees it, it is not in the response, not in the
- * log. Only its hash is stored.
+ * work. The code goes by e-mail to ONE address and nowhere else: the team never
+ * sees it, it is not in the response, not in the log. Only its hash is stored.
+ *
+ * The team either uses the address stored on the account or types one in
+ * (`{ email }`). A typed address is saved on the account together with who set
+ * it and when, so a changed address can be traced later.
  *
  * Order matters. The mail goes out first and the code is stored only once Brevo
  * has accepted it. If anything fails before that, nothing changes and the old
  * code keeps working, so nobody is locked out by a failed mail.
  */
 app.post('/admin/accounts/:id/reset-code', requireTeam, async (c) => {
+  const body = z
+    .object({ email: z.string().trim().max(200).optional() })
+    .safeParse(await c.req.json().catch(() => ({})));
+  if (!body.success) return c.json({ error: 'Ungueltige Angaben.' }, 400);
+  const typed = body.data.email?.toLowerCase() ?? '';
+  if (typed && !EMAIL_PATTERN.test(typed)) return c.json({ error: 'Ungueltige E-Mail-Adresse.' }, 400);
+
   const ref = collections.users.doc(c.req.param('id'));
   const snapshot = await ref.get();
   if (!snapshot.exists) return c.json({ error: 'Nicht gefunden.' }, 404);
   const user = snapshot.data() as UserDoc;
   const notSent = (mail: CodeMailStatus) => c.json({ mail, mailTo: null as string | null });
 
-  const address = user.email?.trim().toLowerCase() ?? '';
+  const stored = user.email?.trim().toLowerCase() ?? '';
+  const address = typed || stored;
   if (!EMAIL_PATTERN.test(address)) return notSent('keine_adresse');
   if (!env.brevoApiKey) return notSent('nicht_eingerichtet');
 
@@ -489,7 +503,14 @@ app.post('/admin/accounts/:id/reset-code', requireTeam, async (c) => {
     return c.json({ mail: 'fehlgeschlagen' as const, mailTo: maskEmail(address) });
   }
 
-  await ref.update({ codeHash: await hashCode(code), codeHint: code.slice(0, 4), revoked: false });
+  await ref.update({
+    codeHash: await hashCode(code),
+    codeHint: code.slice(0, 4),
+    revoked: false,
+    ...(typed && typed !== stored
+      ? { email: typed, emailSetBy: c.get('team'), emailSetAt: nowIso() }
+      : {}),
+  });
   return c.json({ mail: 'gesendet' as const, mailTo: maskEmail(address) });
 });
 

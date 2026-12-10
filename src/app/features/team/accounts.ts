@@ -4,6 +4,8 @@ import { MediaGateway } from '../../core/media/media-gateway';
 import { AccountSummary, CodeMailStatus } from '../../core/models';
 import { formatBytes } from '../../core/upload/file-validation';
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 type Filter = 'alle' | 'nie' | 'ohne' | 'mit' | 'ohnefoto';
 
 @Component({
@@ -68,6 +70,40 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit' | 'ohnefoto';
       </div>
     </div>
 
+    @if (sending(); as account) {
+      <form class="card mb-6 p-4" (submit)="$event.preventDefault(); send(account)" data-testid="send-form">
+        <p class="text-sm">
+          Neuer Code für <strong>{{ account.name }}</strong
+          >. Du siehst den Code nicht, er geht nur per E-Mail an die Adresse unten. Der alte Code
+          gilt danach nicht mehr.
+        </p>
+        <label for="acc-mail" class="field-label mt-3">E-Mail-Adresse</label>
+        <input
+          id="acc-mail"
+          type="email"
+          class="field-input max-w-md"
+          autocomplete="off"
+          [placeholder]="account.emailMasked ? 'leer lassen = an ' + account.emailMasked : 'name@beispiel.de'"
+          [value]="mailInput()"
+          (input)="mailInput.set(readValue($event))"
+        />
+        <p class="mt-1 text-xs text-muted">
+          @if (account.emailMasked) {
+            Gespeichert ist {{ account.emailMasked }}. Wenn du eine andere Adresse einträgst, wird
+            sie beim Konto gespeichert.
+          } @else {
+            Für dieses Konto ist noch keine Adresse gespeichert. Sie wird beim Konto gespeichert.
+          }
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-primary btn-sm" [disabled]="!canSend(account) || sendingNow()">
+            Verschicken
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="cancelSend()">Abbrechen</button>
+        </div>
+      </form>
+    }
+
     @if (issued(); as result) {
       <div class="card mb-6 border-warn p-4" role="status">
         <p class="text-sm" data-testid="mail-note">
@@ -123,6 +159,9 @@ type Filter = 'alle' | 'nie' | 'ohne' | 'mit' | 'ohnefoto';
                   }
                   <span class="block text-xs font-normal text-muted">
                     {{ a.emailMasked ? '✉ ' + a.emailMasked : 'keine E-Mail gespeichert' }}
+                    @if (a.emailSetBy) {
+                      <br />eingetragen von {{ a.emailSetBy }}
+                    }
                   </span>
                 </td>
                 <td class="p-3">{{ a.schoolClass }}</td>
@@ -177,6 +216,10 @@ export class Accounts implements OnInit {
   protected readonly bytes = formatBytes;
   protected readonly issued = signal<{ name: string; mail: CodeMailStatus; mailTo: string | null } | null>(null);
   protected readonly resetError = signal<string | null>(null);
+  /** Account for which the "send new code" form is open. */
+  protected readonly sending = signal<AccountSummary | null>(null);
+  protected readonly mailInput = signal('');
+  protected readonly sendingNow = signal(false);
 
   protected readonly signedIn = computed(() => this.accounts().filter((a) => a.lastSeenAt).length);
   protected readonly uploaders = computed(
@@ -231,26 +274,54 @@ export class Accounts implements OnInit {
     }
   }
 
-  protected async reset(account: AccountSummary): Promise<void> {
-    if (!account.emailMasked) {
-      this.resetError.set(
-        `Für ${account.name} ist keine E-Mail-Adresse gespeichert. Der Code wird nur per E-Mail verschickt, deshalb geht es hier nicht.`,
-      );
-      return;
-    }
+  /** "Neuer Code" opens the form; nothing is sent yet. */
+  protected reset(account: AccountSummary): void {
+    this.resetError.set(null);
+    this.issued.set(null);
+    this.mailInput.set('');
+    this.sending.set(account);
+  }
+
+  protected cancelSend(): void {
+    this.sending.set(null);
+    this.mailInput.set('');
+  }
+
+  private typedAddress(): string {
+    return this.mailInput().trim().toLowerCase();
+  }
+
+  /** Needs an address: the typed one, or the one already stored. */
+  protected canSend(account: AccountSummary): boolean {
+    const typed = this.typedAddress();
+    return typed ? EMAIL.test(typed) : account.emailMasked !== null;
+  }
+
+  protected async send(account: AccountSummary): Promise<void> {
+    if (!this.canSend(account) || this.sendingNow()) return;
+    const typed = this.typedAddress();
+    const target = typed || `der gespeicherten Adresse ${account.emailMasked}`;
     if (
       !confirm(
-        `Neuen Code für ${account.name} per E-Mail an ${account.emailMasked} schicken? Du siehst den Code nicht. Der alte Code funktioniert danach nicht mehr.`,
+        `Neuen Code für ${account.name} an ${target} schicken? Du siehst den Code nicht. Der alte Code funktioniert danach nicht mehr.`,
       )
     ) {
       return;
     }
     this.resetError.set(null);
+    this.sendingNow.set(true);
     try {
-      const result = await this.gateway.resetCode(account.id);
+      const result = await this.gateway.resetCode(account.id, typed || undefined);
       this.issued.set({ name: account.name, mail: result.mail, mailTo: result.mailTo });
+      if (result.mail === 'gesendet') {
+        this.sending.set(null);
+        this.mailInput.set('');
+        if (typed) await this.load();
+      }
     } catch {
       this.resetError.set('Der Code konnte nicht erneuert werden.');
+    } finally {
+      this.sendingNow.set(false);
     }
   }
 
