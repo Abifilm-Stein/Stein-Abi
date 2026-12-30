@@ -2,8 +2,7 @@
 Description=SteinAbi: taegliche Sicherung
 
 [Timer]
-# Der Hauptserver ist nach Zeitplan von 02:00 bis 08:00 aus. Verpasstes wird beim Start nachgeholt.
-OnCalendar=*-*-* 01:15
+OnCalendar=*-*-* 03:15
 Persistent=true
 
 [Install]

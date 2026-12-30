@@ -1,5 +1,5 @@
 [Unit]
-Description=SteinAbi: Sicherung von der WD-Festplatte auf die SSD
+Description=SteinAbi: Sicherung von der USB-Festplatte auf die SD-Karte
 
 [Service]
 Type=oneshot

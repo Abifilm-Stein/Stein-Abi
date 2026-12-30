@@ -1,21 +1,50 @@
 #!/usr/bin/python3 -I
-"""SteinAbi: taegliche Sicherung von der WD-Festplatte (Daten) auf die SSD des Hauptservers (steinabi-backup.timer, 01:15).
+"""SteinAbi: taegliche Sicherung von der USB-Festplatte (Daten) auf die SD-Karte des Pi (steinabi-backup.timer, 03:15).
 Ziel: /var/backups/steinabi
 
   db/steinabi_JJJJ-MM-TT.db   geprueftes Abbild der Datenbank, 14 Tage
   media/                      Kopie aller Dateien
   geloescht/JJJJ-MM-TT/       seit dem letzten Lauf geloeschte Dateien, 14 Tage (steht so in der Datenschutzerklaerung)
 
-Zurueckspielen: steinabi-api stoppen, Abbild als /srv/backup/wd1tb/steinabi/steinabi.db (alte -wal/-shm entfernen),
-media/ nach /srv/backup/wd1tb/steinabi/media, Besitzer steinabi:steinabi, Dienst starten.
-"""
-import datetime, hashlib, os, shutil, sqlite3, sys
+Ergebnis jedes Laufs: /var/lib/steinabi-backup/status.json (nur Zahlen, liest die API fuer das Dashboard).
 
-DISK, OUT, KEEP = '/srv/backup/wd1tb', '/var/backups/steinabi', 14
+Zurueckspielen: steinabi-api stoppen, Abbild als /mnt/wd500/steinabi/steinabi.db (alte -wal/-shm entfernen),
+media/ nach /mnt/wd500/steinabi/media, Besitzer steinabi:steinabi, Dienst starten.
+"""
+import atexit, datetime, hashlib, json, os, shutil, sqlite3, sys
+
+DISK, OUT, KEEP = '/mnt/wd500', '/var/backups/steinabi', 14
 SRC = DISK + '/steinabi'
+STATE = '/var/lib/steinabi-backup/status.json'
+RESERVE = 8e9   # auf der SD-Karte liegen auch System, Dashboard und ein Kunden-VPS
 os.umask(0o077)
+now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+report = {'ok': False, 'startedAt': now(), 'message': 'unerwartet abgebrochen'}
+
+
+def write_report():
+    try:
+        with open(STATE) as f:
+            report.setdefault('lastSuccessAt', json.load(f).get('lastSuccessAt'))
+    except (OSError, ValueError):
+        pass
+    report.update(finishedAt=now(), reserveBytes=int(RESERVE), keepDays=KEEP, ssdFree=shutil.disk_usage('/var').free)
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    os.chmod(os.path.dirname(STATE), 0o755)
+    with open(STATE + '.part', 'w') as f:
+        json.dump(report, f)
+    os.chmod(STATE + '.part', 0o644)
+    os.replace(STATE + '.part', STATE)
+
+
+def fail(text):
+    report['message'] = text
+    sys.exit('FEHLER: ' + text)
+
+
+atexit.register(write_report)
 if not os.path.ismount(DISK):   # sonst saehe es aus, als waeren alle Dateien geloescht
-    sys.exit('FEHLER: Datenplatte ist nicht eingehaengt')
+    fail('Datenplatte ist nicht eingehaengt')
 today = datetime.date.today()
 limit = (today - datetime.timedelta(days=KEEP)).isoformat()
 for d in ('db', 'media', 'geloescht'):
@@ -36,7 +65,7 @@ src.backup(dst)
 src.close()
 dst.execute('PRAGMA journal_mode=DELETE')
 if dst.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
-    sys.exit('FEHLER: Datenbank-Abbild ist beschaedigt')
+    fail('Datenbank-Abbild ist beschaedigt')
 rows = dst.execute('SELECT name, size FROM files').fetchall()
 dst.close()
 os.replace(target + '.part', target)
@@ -44,8 +73,8 @@ os.replace(target + '.part', target)
 new = gone = 0
 have, want = set(os.listdir(f'{OUT}/media')), set(os.listdir(f'{SRC}/media'))
 need = sum(os.path.getsize(f'{SRC}/media/{n}') for n in want - have)
-if shutil.disk_usage(OUT).free - need < 40e9:   # die SSD traegt auch System, Kunden-VPS und Minecraft-Zwischensicherung
-    sys.exit(f'FEHLER: zu wenig Platz auf der SSD fuer {need / 1e9:.1f} GB neue Dateien')
+if shutil.disk_usage(OUT).free - need < RESERVE:
+    fail(f'zu wenig Platz auf der SD-Karte fuer {need / 1e9:.1f} GB neue Dateien')
 for name in sorted(want):
     a, b = f'{SRC}/media/{name}', f'{OUT}/media/{name}'
     try:
@@ -53,7 +82,7 @@ for name in sorted(want):
             continue   # Dateien werden nach dem Hochladen nie geaendert
         shutil.copyfile(a, b + '.part')
         if digest(a) != digest(b + '.part'):
-            sys.exit(f'FEHLER: Pruefsumme {name}')
+            fail(f'Pruefsumme {name}')
         os.replace(b + '.part', b)
         new += 1
     except FileNotFoundError:   # gerade eben geloescht
@@ -71,5 +100,9 @@ for name in os.listdir(f'{OUT}/db'):
 os.sync()
 bad = [n for n, s in rows if os.path.exists(f'{SRC}/{n}') and
        (not os.path.exists(f'{OUT}/{n}') or os.path.getsize(f'{OUT}/{n}') != s)]
+report.update(ok=not bad, message='' if not bad else f'{len(bad)} Dateien fehlerhaft', files=len(rows), bytes=sum(s for _, s in rows),
+              new=new, deleted=gone, faulty=len(bad), snapshots=len(os.listdir(f'{OUT}/db')))
+if not bad:
+    report['lastSuccessAt'] = now()
 print(f'SteinAbi gesichert: {len(rows)} Dateien, {sum(s for _, s in rows) / 1e9:.2f} GB, neu {new}, geloescht {gone}, fehlerhaft {len(bad)}')
 sys.exit(bool(bad))

@@ -92,6 +92,12 @@ export const env = {
   /** Shared secret for the scheduled cleanup call. Empty disables the endpoint. */
   cleanupToken: process.env['CLEANUP_TOKEN']?.trim() ?? '',
 
+  /** Shared secret of the operator's dashboard for GET /internal/stats. Empty disables it. */
+  statsToken: process.env['STATS_TOKEN']?.trim() ?? '',
+
+  /** Written by the nightly backup (deploy/steinabi-backup), only read here. */
+  backupStatusFile: process.env['BACKUP_STATUS_FILE']?.trim() || '/var/lib/steinabi-backup/status.json',
+
   /** Origins allowed to call the API and upload. */
   allowedOrigins: (process.env['ALLOWED_ORIGINS'] ?? '')
     .split(',')

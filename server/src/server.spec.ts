@@ -27,7 +27,7 @@ const json = (path: string, token: string, method = 'GET', body?: unknown) =>
 beforeAll(async () => {
   Object.assign(process.env, {
     DATA_DIR: dir, PUBLIC_URL: 'https://api.test', STORAGE_BUCKET: 'b', SESSION_SECRET: 's'.repeat(40),
-    HASH_SALT: 'salt', ALLOWED_ORIGINS: ORIGIN, PORT: '18099', MIN_FREE_BYTES: '1', ACCOUNT_FILES_PER_DAY: '20',
+    HASH_SALT: 'salt', ALLOWED_ORIGINS: ORIGIN, PORT: '18099', MIN_FREE_BYTES: '1', ACCOUNT_FILES_PER_DAY: '20', STATS_TOKEN: 't'.repeat(40),
   });
   const { hashPassword, hashCode } = await import('./session.js').then(async (m) => {
     return { hashPassword: m.hashPassword, hashCode: m.hashCode };
@@ -242,5 +242,20 @@ describe('limits and cleanup', () => {
     db.sql.exec('UPDATE uploads SET touched_at = 0');
     expect(await files.deleteStaleUploads(24)).toBeGreaterThan(0);
     expect(readdirSync(join(dir, 'uploads'))).toEqual([]);
+  });
+
+  it('gives totals to the dashboard only, and never a person', async () => {
+    for (const token of ['', 'x'.repeat(40), team, anna]) expect((await json('/internal/stats', token)).status).toBe(403);
+    await upload(anna, photo(700));
+    const response = await json('/internal/stats', 't'.repeat(40));
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    const stats = JSON.parse(text);
+    expect(stats.media.total).toBe((await db.collection('media').count().get()).data().count);
+    expect(stats.media.total).toBe(stats.media.photos + stats.media.videos);
+    expect(stats.accounts).toMatchObject({ total: 2, students: 2, teamLogins: 1 });
+    expect(stats.storage.recordsWithoutFile).toBe(0);
+    expect(stats.backup).toBeNull();
+    for (const secret of ['Anna', 'Ben', 'julia', 'Foto', 'scrypt', 'salt', 'ABCD', 's'.repeat(40)]) expect(text).not.toContain(secret);
   });
 });

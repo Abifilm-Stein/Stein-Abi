@@ -203,8 +203,8 @@ import {
         <p class="mb-3 text-muted">
           Deine Dateien, die Datenbank und der Server der Anwendung liegen auf einem eigenen
           Server in Deutschland. Er steht in den privaten Räumen der in Abschnitt 1 genannten
-          Person und wird von ihr betrieben. Eine tägliche Sicherungskopie liegt auf einer
-          zweiten Festplatte am selben Ort.
+          Person und wird von ihr betrieben. Eine tägliche Sicherungskopie liegt auf einem
+          zweiten Speicher am selben Ort.
         </p>
         <p class="mb-3 text-muted">
           Außerdem setzen wir die folgenden Dienstleister ein. Mit ihnen bestehen Verträge zur

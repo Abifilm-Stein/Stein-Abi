@@ -2,20 +2,19 @@
 Description=SteinAbi API (api.steinabi.com)
 After=network-online.target
 Wants=network-online.target
-# Die Daten liegen auf der WD-Festplatte. Ohne sie startet der Dienst nicht (sonst entstuende eine leere Datenbank).
-RequiresMountsFor=/srv/backup/wd1tb
-AssertPathIsMountPoint=/srv/backup/wd1tb
+# Die Daten liegen auf der USB-Festplatte des Pi. Ohne sie startet der Dienst nicht (sonst entstuende eine leere Datenbank).
+RequiresMountsFor=/mnt/wd500
+AssertPathIsMountPoint=/mnt/wd500
 
 [Service]
 User=steinabi
 Group=steinabi
 WorkingDirectory=/opt/steinabi
 EnvironmentFile=/etc/steinabi/env
-ExecStart=/opt/steinabi/node/bin/node --disable-warning=ExperimentalWarning /opt/steinabi/dist/index.js
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning /opt/steinabi/dist/index.js
 Restart=always
 RestartSec=3
-BindPaths=/srv/backup/wd1tb/steinabi:/var/lib/steinabi
-ReadWritePaths=/var/lib/steinabi
+ReadWritePaths=/mnt/wd500/steinabi
 UMask=0077
 MemoryMax=768M
 NoNewPrivileges=true

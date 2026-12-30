@@ -20,6 +20,7 @@ import {
 } from './media.js';
 import { MAX_CHUNK_BYTES } from './files.js';
 import { codeMail, EMAIL_PATTERN, maskEmail, sendMail } from './mail.js';
+import { buildStats } from './stats.js';
 import { formatCode, generateCode, hashCode, hashIp, issueToken, readTeamToken, readToken, signIn, signInTeam, type Session } from './session.js';
 
 /** Keep in sync with CONSENT_VERSION in src/app/core/config.ts. */
@@ -87,6 +88,13 @@ const requireTeam = createMiddleware<{ Variables: Vars }>(async (c, next) => {
   c.set('team', email);
   await next();
 });
+
+/** Machine callers: a shared secret as bearer token. An empty secret refuses everybody. */
+function hasSecret(c: { req: { header: (name: string) => string | undefined } }, secret: string): boolean {
+  const expected = Buffer.from(secret);
+  const given = Buffer.from((c.req.header('authorization') ?? '').replace(/^Bearer /, ''));
+  return expected.length > 0 && given.length === expected.length && timingSafeEqual(given, expected);
+}
 
 /** True while a team grant ("unlimitedUntil") is still running. */
 function isUnlimitedNow(until: string | null | undefined): boolean {
@@ -643,16 +651,15 @@ app.put('/admin/media/:id/subject', requireTeam, async (c) => {
  * CLEANUP_TOKEN is set.
  */
 app.post('/internal/cleanup', async (c) => {
-  const expected = Buffer.from(env.cleanupToken);
-  const given = Buffer.from((c.req.header('authorization') ?? '').replace(/^Bearer /, ''));
-  if (
-    expected.length === 0 ||
-    given.length !== expected.length ||
-    !timingSafeEqual(given, expected)
-  ) {
-    return c.json({ error: 'Nicht erlaubt.' }, 403);
-  }
+  if (!hasSecret(c, env.cleanupToken)) return c.json({ error: 'Nicht erlaubt.' }, 403);
   return c.json({ deleted: await cleanUp() });
+});
+
+/** Totals for the operator's dashboard, see stats.ts. Disabled until STATS_TOKEN is set. */
+app.get('/internal/stats', async (c) => {
+  if (!hasSecret(c, env.statsToken)) return c.json({ error: 'Nicht erlaubt.' }, 403);
+  c.header('Cache-Control', 'no-store');
+  return c.json(await buildStats(db, CONSENT_VERSION));
 });
 
 /**
