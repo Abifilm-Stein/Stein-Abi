@@ -1,0 +1,32 @@
+[Unit]
+Description=SteinAbi API (api.steinabi.com)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=steinabi
+Group=steinabi
+WorkingDirectory=/opt/steinabi
+EnvironmentFile=/etc/steinabi/env
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning /opt/steinabi/dist/index.js
+Restart=always
+RestartSec=3
+StateDirectory=steinabi
+StateDirectoryMode=0700
+UMask=0077
+MemoryMax=768M
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

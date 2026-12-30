@@ -1,28 +1,16 @@
-import { Firestore, type Transaction } from '@google-cloud/firestore';
 import { env } from './env.js';
+import { Store, type Timestamp, type Transaction } from './store.js';
 
 /**
- * Firestore data model.
+ * Data model. Collections of JSON documents in one SQLite file (see store.ts),
+ * taken over unchanged from Firestore.
  *
- * Moving off Postgres cost us three guarantees the database used to enforce
- * on its own: row level security, a trigger blocking "verwendet" while a
- * withdrawal is open, and a partial unique index allowing one open request
- * per submission. Firestore has none of those, so:
- *
- *  - access control lives in this API only, and firestore.rules denies all
- *    client access so there is exactly one implementation to audit
- *  - the two multi-document invariants are enforced inside transactions
- *    (see `submissions.openWithdrawal`)
- *
- * That is weaker than a trigger -- a bug here is no longer caught by the
- * database -- which is why both invariants are covered by tests.
+ *  - access control lives in this API only; nothing else can reach the file
+ *  - the two multi-document invariants (no "verwendet" while a withdrawal is
+ *    open, one open request per file) are enforced inside transactions
  */
 
-export const db = new Firestore({
-  ...(env.projectId ? { projectId: env.projectId } : {}),
-  databaseId: env.firestoreDatabase,
-  ignoreUndefinedProperties: true,
-});
+export const db = new Store(env.dataDir);
 
 export const collections = {
   /** One document per person. Carries the login code hash alongside the
@@ -41,7 +29,7 @@ export interface UserDoc {
   emailSetBy?: string;
   emailSetAt?: string;
   profileImageUrl: string;
-  createdAt: FirebaseFirestore.Timestamp | string;
+  createdAt: Timestamp | string;
 
   /* Login by personal code. */
   schoolClass: string;
@@ -100,8 +88,7 @@ export async function consumeQuota(
     ref,
     {
       used: used + amount,
-      // A Firestore TTL policy on this field cleans the documents up; without
-      // one the collection grows without bound.
+      // Read by the hourly cleanup, otherwise the collection grows without bound.
       expiresAt: new Date((bucket + 2) * 3_600_000),
     },
     { merge: true },
@@ -110,9 +97,8 @@ export async function consumeQuota(
 }
 
 /**
- * Consume several quotas atomically. Firestore transactions require every
- * read to precede every write, so all counters are read first and written
- * only if none of them is exhausted.
+ * Consume several quotas atomically. All counters are read first
+ * and written only if none of them is exhausted.
  */
 export async function consumeQuotas(
   tx: Transaction,

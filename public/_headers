@@ -23,7 +23,7 @@
   #   connect-src must be extended with the upload endpoint and API base URL
   #     once a backend is configured, otherwise uploads are blocked:
   #     connect-src 'self' https://<project-ref>.supabase.co;
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://storage.googleapis.com; media-src 'self' blob: https://storage.googleapis.com; font-src 'self'; connect-src 'self' https://steinabi-api-166713512174.europe-west3.run.app https://storage.googleapis.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://api.steinabi.com; media-src 'self' blob: https://api.steinabi.com; font-src 'self'; connect-src 'self' https://api.steinabi.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
 
 # No long-lived cache rule for .js/.css on purpose. The single-page-app fallback
 # answers a MISSING file with index.html (HTML, status 200), and a path rule like

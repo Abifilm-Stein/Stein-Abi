@@ -14,8 +14,8 @@ import {
  * !! LEGAL REVIEW REQUIRED before going live.
  *
  * Structurally complete statement covering the information duties of
- * Art. 13 GDPR for this specific system (Cloud Run, Firestore, Cloud Storage,
- * Cloudflare, Brevo). It is not legal advice. The school administration and its
+ * Art. 13 GDPR for this specific system (own server, Cloudflare,
+ * Brevo). It is not legal advice. The school administration and its
  * data protection officer must sign it off, and every placeholder in
  * `core/config.ts` has to be filled in.
  *
@@ -201,16 +201,16 @@ import {
       <section class="mb-8">
         <h2 class="mb-2 text-xl font-bold">7. Dienstleister und Speicherort</h2>
         <p class="mb-3 text-muted">
-          Wir setzen die folgenden Dienstleister ein. Mit ihnen bestehen Verträge zur
+          Deine Dateien, die Datenbank und der Server der Anwendung liegen auf einem eigenen
+          Server in Deutschland. Er steht in den privaten Räumen der in Abschnitt 1 genannten
+          Person und wird von ihr betrieben. Eine tägliche Sicherungskopie liegt auf einer
+          zweiten Festplatte am selben Ort.
+        </p>
+        <p class="mb-3 text-muted">
+          Außerdem setzen wir die folgenden Dienstleister ein. Mit ihnen bestehen Verträge zur
           Auftragsverarbeitung (Art. 28 DSGVO).
         </p>
         <ul class="list-disc space-y-3 pl-5 text-muted">
-          <li>
-            <strong class="text-ink">Google Cloud</strong> (Google Cloud EMEA Limited, Irland):
-            Hier liegen deine Dateien (Cloud Storage), die Datenbank (Firestore) und der
-            Server der Anwendung (Cloud Run). Die Daten werden in einem Rechenzentrum in
-            Frankfurt am Main gespeichert. Google gehört zur Google LLC in den USA.
-          </li>
           <li>
             <strong class="text-ink">Cloudflare</strong> (Cloudflare, Inc., USA): liefert die
             Webseite aus und schützt sie vor Angriffen. Dabei wird deine IP-Adresse technisch
@@ -222,10 +222,10 @@ import {
           </li>
         </ul>
         <p class="mt-3 text-muted">
-          Google und Cloudflare haben Mutterunternehmen in den USA. Eine Verarbeitung oder ein
-          Zugriff aus den USA lässt sich dabei nicht vollständig ausschließen. Die
-          Übermittlung stützt sich auf den Angemessenheitsbeschluss der EU-Kommission zum
-          EU-US Data Privacy Framework, soweit die Unternehmen zertifiziert sind, und im
+          Cloudflare hat seinen Sitz in den USA. Eine Verarbeitung oder ein Zugriff aus den USA
+          lässt sich dabei nicht vollständig ausschließen. Die Übermittlung stützt sich auf den
+          Angemessenheitsbeschluss der EU-Kommission zum EU-US Data Privacy Framework, soweit
+          das Unternehmen zertifiziert ist, und im
           Übrigen auf EU-Standardvertragsklauseln (Art. 45 und 46 DSGVO).
         </p>
       </section>
@@ -245,6 +245,9 @@ import {
           <li>
             Dateien, die hochgeladen, aber nie abgeschickt wurden, werden automatisch nach
             24 Stunden entfernt.
+          </li>
+          <li>
+            Aus der Sicherungskopie verschwinden gelöschte Daten spätestens nach 14 Tagen.
           </li>
           <li>
             Server-Protokolle der Dienstleister: nur kurz, in der Regel bis zu 30 Tage.

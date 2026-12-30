@@ -35,14 +35,17 @@ function parseTeamUsers(raw: string | undefined): Record<string, string> {
 }
 
 export const env = {
-  /** GCP project. Set automatically on Cloud Run. */
-  projectId: process.env['GOOGLE_CLOUD_PROJECT']?.trim() || undefined,
+  /** Holds the database and the uploaded files. Must not be served by the web server. */
+  dataDir: required('DATA_DIR'),
 
-  /** Firestore database id. '(default)' unless a named database is used. */
-  firestoreDatabase: process.env['FIRESTORE_DATABASE']?.trim() || '(default)',
+  /** Address under which browsers reach this API. Upload and file links start with it. */
+  publicUrl: required('PUBLIC_URL').replace(/\/$/, ''),
 
-  /** Bucket holding the originals. Must NOT be public. */
+  /** Prefix in `storageUrl` (gs://<bucket>/media/...), kept from the Google days. */
   bucket: required('STORAGE_BUCKET'),
+
+  /** Uploads are refused when less than this would stay free on the disk. */
+  minFreeBytes: Number(process.env['MIN_FREE_BYTES']?.trim() || String(8 * 1024 * 1024 * 1024)),
 
   /** Signs session tokens. At least 32 bytes of randomness. */
   sessionSecret: required('SESSION_SECRET'),
@@ -98,11 +101,16 @@ export const env = {
   /** Film team: JSON object `{ "username": "<scrypt hash>" }`. */
   teamUsers: parseTeamUsers(process.env['TEAM_USERS']),
 
+  /** Only the reverse proxy on the same machine talks to this port. */
+  host: process.env['HOST']?.trim() || '127.0.0.1',
   port: optionalInt('PORT', 8080),
 } as const;
 
 if (env.sessionSecret.length < 32) {
   throw new Error('SESSION_SECRET must be at least 32 characters');
+}
+if (!Number.isFinite(env.minFreeBytes) || env.minFreeBytes < 0) {
+  throw new Error('MIN_FREE_BYTES must be a number');
 }
 if (env.allowedOrigins.length === 0) {
   throw new Error('ALLOWED_ORIGINS must list at least one origin');

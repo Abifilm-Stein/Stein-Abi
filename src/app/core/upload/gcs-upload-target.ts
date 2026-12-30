@@ -11,7 +11,7 @@ import {
 } from './upload-target';
 
 /**
- * Google Cloud Storage requires every chunk except the last to be a multiple
+ * The upload protocol (that of Google Cloud Storage) requires every chunk except the last to be a multiple
  * of 256 KiB. 6 MiB satisfies that (24 x 256 KiB) and keeps a resume from
  * losing much work.
  */
@@ -39,7 +39,7 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Resumable upload straight to Google Cloud Storage.
+ * Resumable upload, in the protocol of Google Cloud Storage. Our own server speaks it too.
  *
  * Replaces the tus implementation: GCS speaks its own resumable protocol,
  * which is structurally the same idea -- a session URI plus byte offsets --
@@ -52,7 +52,7 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
  *
  * The session URI is a capability for exactly one object and expires after a
  * week, so the browser never holds credentials and the bytes never pass
- * through Cloud Run.
+ * through any other service.
  */
 @Injectable()
 export class GcsUploadTarget implements UploadTarget {
@@ -135,7 +135,7 @@ export class GcsUploadTarget implements UploadTarget {
           },
         );
       } catch (error) {
-        // Phones drop connections constantly. Ask Google how much it already
+        // Phones drop connections constantly. Ask the server how much it already
         // has and carry on from there instead of failing the file.
         if (!(error instanceof TransientNetworkError) || failures >= CHUNK_RETRIES) throw error;
         failures++;

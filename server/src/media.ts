@@ -1,22 +1,16 @@
-import { FieldValue, Timestamp } from '@google-cloud/firestore';
-import { Storage } from '@google-cloud/storage';
 import { randomUUID } from 'node:crypto';
 import { db } from './db.js';
 import { env } from './env.js';
+import { DiskFullError, FileStore } from './files.js';
 import { sniffKind, type SniffedKind } from './sniff.js';
+import { FieldValue, type Timestamp } from './store.js';
 
 /**
  * Media upload against the `users` / `media` collections.
- *
- * Authentication note: no service account key is read anywhere here. The
- * Firestore and Storage clients use Application Default Credentials -- on
- * Cloud Run that is the service account attached to the service, locally it
- * is `gcloud auth application-default login`. A key file in the project is a
- * credential that can leak; an attached identity cannot.
+ * The bytes are files on this machine, see files.ts.
  */
 
-const storage = new Storage(env.projectId ? { projectId: env.projectId } : {});
-const bucket = storage.bucket(env.bucket);
+export const files = new FileStore(db, env.dataDir, env.sessionSecret, env.minFreeBytes);
 
 /** Uploads land here before they are confirmed, so orphans are easy to find. */
 const MEDIA_PREFIX = 'media/';
@@ -109,7 +103,7 @@ export async function ensureUser(
     const snapshot = await tx.get(ref);
     if (snapshot.exists) return;
 
-    const doc: Omit<UserDoc, 'createdAt'> & { createdAt: FieldValue } = {
+    const doc: Omit<UserDoc, 'createdAt'> & { createdAt: unknown } = {
       username: profile.username,
       email: profile.email ?? '',
       profileImageUrl: profile.profileImageUrl ?? '',
@@ -133,20 +127,15 @@ export interface UploadSession {
 /**
  * Open a resumable upload session.
  *
- * The bytes go straight from the browser to Cloud Storage; they never pass
- * through this service. That is what makes 2 GB phone videos possible at all
- * -- a request body that size would blow past Cloud Run's limits -- and it
- * keeps the service inside the free tier.
- *
- * The session URI is a capability for exactly one object, so handing it to
- * the browser grants no broader access than writing that one file.
+ * The session URI is a capability for exactly one file, so handing it to the
+ * browser grants no broader access than writing that one file. The browser
+ * reads the storage path back from its `name` parameter.
  */
 export async function createUploadSession(input: {
   userId: string;
   filename: string;
   contentType: string;
   sizeBytes: number;
-  origin: string;
 }): Promise<UploadSession> {
   if (!Number.isInteger(input.sizeBytes) || input.sizeBytes <= 0) {
     throw new MediaError('invalid-size', 'Ungueltige Dateigroesse.');
@@ -159,18 +148,22 @@ export async function createUploadSession(input: {
   // attacker-controlled and would allow path traversal and collisions.
   const storagePath = MEDIA_PREFIX + randomUUID() + safeExtension(input.filename);
 
-  const [sessionUri] = await bucket.file(storagePath).createResumableUpload({
-    origin: input.origin,
-    metadata: {
+  try {
+    const id = await files.openUpload({
+      name: storagePath,
+      size: input.sizeBytes,
       contentType: input.contentType || 'application/octet-stream',
-      metadata: {
-        userId: input.userId,
-        originalFilename: input.filename.slice(0, 300),
-      },
-    },
-  });
-
-  return { sessionUri, storagePath };
+      userId: input.userId,
+      originalFilename: input.filename.slice(0, 300),
+    });
+    const sessionUri = `${env.publicUrl}/uploads/${id}?name=${encodeURIComponent(storagePath)}`;
+    return { sessionUri, storagePath };
+  } catch (error) {
+    if (error instanceof DiskFullError) {
+      throw new MediaError('disk-full', 'Der Speicher ist gerade voll. Bitte sag dem Abifilm-Team Bescheid.');
+    }
+    throw error;
+  }
 }
 
 function safeExtension(filename: string): string {
@@ -220,37 +213,28 @@ export async function confirmUpload(input: ConfirmInput): Promise<{ id: string; 
     throw new MediaError('bad-path', 'Ungueltiger Speicherpfad.');
   }
 
-  const file = bucket.file(input.storagePath);
-
-  const [exists] = await file.exists();
-  if (!exists) throw new MediaError('not-found', 'Die Datei wurde nicht gefunden.');
-
-  const [metadata] = await file.getMetadata();
+  const file = files.info(input.storagePath);
+  if (!file) throw new MediaError('not-found', 'Die Datei wurde nicht gefunden.');
 
   // The session recorded who opened it, so one user cannot claim another
   // user's upload as their own.
-  const owner = metadata.metadata?.['userId'];
-  if (owner && owner !== input.userId) {
+  if (file.userId !== input.userId) {
     throw new MediaError('forbidden', 'Die Datei gehoert zu einem anderen Konto.');
   }
 
-  const fileSize = Number(metadata.size ?? 0);
-  if (!Number.isFinite(fileSize) || fileSize <= 0) {
-    throw new MediaError('empty', 'Die Datei ist leer.');
-  }
-
-  const [head] = await file.download({ start: 0, end: 15 });
+  const fileSize = file.size;
+  const head = await files.head(input.storagePath, 16);
   const kind: SniffedKind = sniffKind(head);
   if (kind === 'unknown') {
     // Remove it straight away: an unusable object that nobody references is
     // storage nobody is paying for on purpose.
-    await file.delete({ ignoreNotFound: true }).catch(() => undefined);
+    await files.delete(input.storagePath).catch(() => undefined);
     throw new MediaError('unsupported', 'Die Datei ist weder ein Foto noch ein Video.');
   }
 
   const limit = kind === 'video' ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
   if (fileSize > limit) {
-    await file.delete({ ignoreNotFound: true }).catch(() => undefined);
+    await files.delete(input.storagePath).catch(() => undefined);
     throw new MediaError('too-large', 'Die Datei ist zu gross.');
   }
 
@@ -294,22 +278,11 @@ export async function confirmUpload(input: ConfirmInput): Promise<{ id: string; 
  * ---------------------------------------------------------------------- */
 
 /**
- * Time-limited URL for one object.
- *
- * This is how a private bucket is read: a signed URL expires, is scoped to a
- * single object, and can be issued only to someone the API has authorised.
- * A `publicUrl` cannot do any of that.
- *
- * Requires the service account to have the Service Account Token Creator role
- * on itself when running on Cloud Run without a key file.
+ * Time-limited URL for one file. It expires, is scoped to a single file, and is
+ * issued only to someone the API has authorised.
  */
 export async function signedUrlFor(storagePath: string, minutes = 15): Promise<string> {
-  const [url] = await bucket.file(storagePath).getSignedUrl({
-    action: 'read',
-    expires: Date.now() + minutes * 60_000,
-    version: 'v4',
-  });
-  return url;
+  return env.publicUrl + files.link(storagePath, minutes);
 }
 
 export async function listMediaByUser(userId: string, limit = 100) {
@@ -352,7 +325,7 @@ export async function deleteMedia(mediaId: string, userId: string): Promise<void
   // Object first. A record without a file is untidy; a file without a record
   // is material nobody can find, review or delete any more.
   const path = doc.storageUrl.replace(`gs://${env.bucket}/`, '');
-  await bucket.file(path).delete({ ignoreNotFound: true }).catch(() => undefined);
+  await files.delete(path);
   await ref.delete();
 }
 
@@ -360,16 +333,11 @@ export async function deleteMedia(mediaId: string, userId: string): Promise<void
  * Objects older than `olderThanHours` that no media document references.
  *
  * Users who pick a file and then close the tab leave the object behind.
- * Without a scheduled job calling this, the bucket fills with uploads nobody
- * ever confirmed.
+ * index.ts runs this every hour, otherwise the disk fills with them.
  */
 export async function findOrphanedObjects(olderThanHours = 24): Promise<string[]> {
-  const [files] = await bucket.getFiles({ prefix: MEDIA_PREFIX });
   const cutoff = Date.now() - olderThanHours * 3_600_000;
-
-  const candidates = files.filter(
-    (file) => new Date(file.metadata.timeCreated ?? 0).getTime() < cutoff,
-  );
+  const candidates = files.list().filter((file) => file.createdAt < cutoff);
   if (candidates.length === 0) return [];
 
   const snapshot = await media.select('storageUrl').get();
@@ -389,8 +357,6 @@ export async function findOrphanedObjects(olderThanHours = 24): Promise<string[]
  */
 export async function deleteOrphanedObjects(olderThanHours = 24): Promise<number> {
   const names = await findOrphanedObjects(olderThanHours);
-  await Promise.all(
-    names.map((name) => bucket.file(name).delete({ ignoreNotFound: true }).catch(() => undefined)),
-  );
+  for (const name of names) await files.delete(name);
   return names.length;
 }

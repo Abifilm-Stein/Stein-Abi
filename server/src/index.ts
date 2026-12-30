@@ -11,17 +11,19 @@ import {
   createUploadSession,
   deleteMedia,
   deleteOrphanedObjects,
+  files,
   listMediaByUser,
   MAX_VIDEO_BYTES,
   MediaError,
   signedUrlFor,
   type MediaDoc,
 } from './media.js';
+import { MAX_CHUNK_BYTES } from './files.js';
 import { codeMail, EMAIL_PATTERN, maskEmail, sendMail } from './mail.js';
 import { formatCode, generateCode, hashCode, hashIp, issueToken, readTeamToken, readToken, signIn, signInTeam, type Session } from './session.js';
 
 /** Keep in sync with CONSENT_VERSION in src/app/core/config.ts. */
-const CONSENT_VERSION = '2026-11-08-2';
+const CONSENT_VERSION = '2026-12-30-1';
 
 type Vars = { session: Session; team: string };
 const app = new Hono<{ Variables: Vars }>();
@@ -32,12 +34,14 @@ app.use(
     origin: env.allowedOrigins,
     // PUT is needed by PUT /admin/media/:id/subject; without it the browser blocks the preflight.
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization'],
+    allowHeaders: ['Content-Type', 'Authorization', 'Content-Range'],
+    // Tells the browser how much of an upload has arrived.
+    exposeHeaders: ['Range'],
     maxAge: 3600,
   }),
 );
 
-/** Cloud Run health probe. Must not touch Firestore. */
+/** Health probe. */
 app.get('/healthz', (c) => c.text('ok'));
 
 /* -------------------------------------------------------------------------
@@ -45,8 +49,8 @@ app.get('/healthz', (c) => c.text('ok'));
  * ---------------------------------------------------------------------- */
 
 function callerIp(c: { req: { header: (name: string) => string | undefined } }): string {
-  // Cloud Run appends the real client IP as the last entry it controls; the
-  // first entry is client-supplied and must not be trusted on its own.
+  // nginx sets the header to the address of the connection. Only the last entry
+  // counts; earlier ones are client-supplied and must not be trusted.
   const forwarded = c.req.header('x-forwarded-for');
   if (!forwarded) return 'unknown';
   const parts = forwarded.split(',').map((part) => part.trim());
@@ -90,7 +94,8 @@ function isUnlimitedNow(until: string | null | undefined): boolean {
 /** How long a team grant lasts. */
 const UNLIMITED_HOURS = 24;
 
-function mediaErrorStatus(code: string): 400 | 403 | 404 {
+function mediaErrorStatus(code: string): 400 | 403 | 404 | 507 {
+  if (code === 'disk-full') return 507;
   if (code === 'forbidden') return 403;
   if (code === 'not-found') return 404;
   return 400;
@@ -185,10 +190,36 @@ app.post('/media/uploads', requireSession, async (c) => {
     return c.json({ error: 'Upload-Limit erreicht. Bitte spaeter weitermachen.' }, 429);
   }
 
-  const origin = c.req.header('origin') ?? env.allowedOrigins[0]!;
-  return c.json(
-    await createUploadSession({ ...parsed.data, userId: session.accountId, origin }),
-  );
+  try {
+    return c.json(await createUploadSession({ ...parsed.data, userId: session.accountId }));
+  } catch (error) {
+    if (error instanceof MediaError) {
+      return c.json({ error: error.message }, mediaErrorStatus(error.code));
+    }
+    throw error;
+  }
+});
+
+/**
+ * The bytes of an upload, in chunks. No session token: the random id in the
+ * address is the permission to write this one file, and only this one.
+ */
+app.put('/uploads/:id', async (c) => {
+  if (Number(c.req.header('content-length') ?? 0) > MAX_CHUNK_BYTES) return c.body(null, 413);
+  const body = new Uint8Array(await c.req.arrayBuffer());
+  const result = await files.receive(c.req.param('id'), c.req.header('content-range') ?? '', body);
+  // 308 without a Location is "resume incomplete", not a redirect.
+  if (result.status === 308 && result.received > 0) c.header('Range', `bytes=0-${result.received - 1}`);
+  return c.body(null, result.status);
+});
+
+/** One file, only with a valid signed link (see signedUrlFor). */
+app.on(['GET', 'HEAD'], '/files/media/:file', async (c) => {
+  const name = `media/${c.req.param('file')}`;
+  if (!files.isValidLink(name, c.req.query('expires') ?? '', c.req.query('signature') ?? '')) {
+    return c.text('Der Link ist abgelaufen.', 403);
+  }
+  return files.respond(name, c.req.header('range'), c.req.method === 'HEAD');
 });
 
 app.post('/media', requireSession, async (c) => {
@@ -255,8 +286,6 @@ app.get('/media/of-me', requireSession, async (c) => {
     const data = doc.data() as MediaDoc;
     return { id: doc.id, type: data.type, createdAt: data.createdAt.toDate().toISOString() };
   });
-  // Sorted here instead of with orderBy: a second equality filter plus an
-  // order would need a composite index.
   items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return c.json(items);
 });
@@ -270,7 +299,7 @@ app.get('/media/count', async (c) => {
  * Time-limited URL for one file.
  *
  * The ownership check is the load-bearing line here: without it, knowing a
- * document id would be enough to view anybody's upload, and Firestore
+ * document id would be enough to view anybody's upload, and
  * document ids are not secrets.
  */
 app.get('/media/:id/url', requireSession, async (c) => {
@@ -333,8 +362,8 @@ app.post('/media/:id/withdrawal', requireSession, async (c) => {
 
       const doc = snapshot.data() as MediaDoc;
       if (doc.userId !== session.accountId) throw new Error('not-found');
-      // Firestore has no partial unique index, so this read-then-write inside
-      // a transaction is what keeps it to one open request per file.
+      // This read-then-write inside a transaction is what keeps it to one open
+      // request per file.
       if (doc.openWithdrawal) throw new Error('already-open');
 
       const createdAt = nowIso();
@@ -442,7 +471,7 @@ app.get('/admin/accounts', requireTeam, async (c) => {
           lastSeenAt: user.lastSeenAt ?? null,
           unlimitedUntil: isUnlimitedNow(user.unlimitedUntil) ? user.unlimitedUntil! : null,
           listNumber: user.listNumber ?? null,
-          // Only the masked form leaves the server; the full address stays in Firestore.
+          // Only the masked form leaves the server; the full address stays in the database.
           emailMasked: EMAIL_PATTERN.test(user.email?.trim() ?? '') ? maskEmail(user.email.trim()) : null,
           emailSetBy: user.emailSetBy ?? null,
           emailSetAt: user.emailSetAt ?? null,
@@ -604,7 +633,8 @@ app.put('/admin/media/:id/subject', requireTeam, async (c) => {
 
 /** Same as the student endpoint, but without the ownership restriction. */
 /**
- * Called by Cloud Scheduler. Not session based: a shared secret in the
+ * Cleanup on demand; it also runs every hour by itself (see the end of this
+ * file). Not session based: a shared secret in the
  * Authorization header, compared in constant time. Disabled until
  * CLEANUP_TOKEN is set.
  */
@@ -618,7 +648,7 @@ app.post('/internal/cleanup', async (c) => {
   ) {
     return c.json({ error: 'Nicht erlaubt.' }, 403);
   }
-  return c.json({ deleted: await deleteOrphanedObjects(24) });
+  return c.json({ deleted: await cleanUp() });
 });
 
 /**
@@ -742,7 +772,16 @@ app.onError((error, c) => {
   return c.json({ error: 'Unerwarteter Serverfehler.' }, 500);
 });
 
-serve({ fetch: app.fetch, port: env.port, hostname: '0.0.0.0' }, (info) => {
+/** Uploads nobody confirmed (24 hours, as promised in the privacy policy) and old counters. */
+async function cleanUp(): Promise<number> {
+  const deleted = await deleteOrphanedObjects(24);
+  await files.deleteStaleUploads(24);
+  await db.deleteExpired('rateLimits');
+  return deleted;
+}
+setInterval(() => void cleanUp().catch((error) => console.error('cleanup failed', error)), 3_600_000).unref();
+
+serve({ fetch: app.fetch, port: env.port, hostname: env.host }, (info) => {
   console.log(`steinabi-api listening on ${info.port}`);
 });
 
