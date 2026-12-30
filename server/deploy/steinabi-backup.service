@@ -1,0 +1,9 @@
+[Unit]
+Description=SteinAbi: Sicherung von der WD-Festplatte auf die SSD
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/steinabi-backup
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2h

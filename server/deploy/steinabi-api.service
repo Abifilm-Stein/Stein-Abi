@@ -2,17 +2,20 @@
 Description=SteinAbi API (api.steinabi.com)
 After=network-online.target
 Wants=network-online.target
+# Die Daten liegen auf der WD-Festplatte. Ohne sie startet der Dienst nicht (sonst entstuende eine leere Datenbank).
+RequiresMountsFor=/srv/backup/wd1tb
+AssertPathIsMountPoint=/srv/backup/wd1tb
 
 [Service]
 User=steinabi
 Group=steinabi
 WorkingDirectory=/opt/steinabi
 EnvironmentFile=/etc/steinabi/env
-ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning /opt/steinabi/dist/index.js
+ExecStart=/opt/steinabi/node/bin/node --disable-warning=ExperimentalWarning /opt/steinabi/dist/index.js
 Restart=always
 RestartSec=3
-StateDirectory=steinabi
-StateDirectoryMode=0700
+BindPaths=/srv/backup/wd1tb/steinabi:/var/lib/steinabi
+ReadWritePaths=/var/lib/steinabi
 UMask=0077
 MemoryMax=768M
 NoNewPrivileges=true

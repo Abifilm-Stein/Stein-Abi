@@ -19,7 +19,21 @@
 <app-site-header />
 
 <main id="inhalt" class="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:py-12">
-  <router-outlet />
+  @if (server.offline() && !legalPage()) {
+    <section class="mx-auto max-w-xl py-12 text-center" role="status">
+      <h1 class="mb-3 text-3xl font-bold">SteinAbi ist gerade offline</h1>
+      <p class="mb-3 text-muted">
+        Der Server ist im Moment nicht erreichbar. Deine hochgeladenen Dateien sind sicher.
+      </p>
+      <p class="text-muted">
+        Du musst nichts tun: Sobald der Server wieder läuft, geht die Seite von selbst auf.
+      </p>
+    </section>
+  }
+  <!-- Only hidden, not removed, so a running upload queue survives a short outage. -->
+  <div [hidden]="server.offline() && !legalPage()">
+    <router-outlet />
+  </div>
 </main>
 
 <app-site-footer />

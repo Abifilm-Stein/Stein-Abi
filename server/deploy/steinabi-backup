@@ -1,34 +1,75 @@
-#!/bin/bash
-# SteinAbi: Sicherung nach ZIEL (Aufruf durch pi-hdd-backup, taeglich 04:00, Platte WD500).
-#   steinabi-backup ZIEL
-# db/steinabi_JJJJ-MM-TT.db   geprueftes Abbild der Datenbank, 14 Tage
-# media/                      Kopie aller Dateien
-# geloescht/JJJJ-MM-TT/       seit dem letzten Lauf geloeschte Dateien, 14 Tage (steht so in der Datenschutzerklaerung)
-# Zurueckspielen: Dienst stoppen, db als /var/lib/steinabi/steinabi.db (ohne -wal/-shm), media/ nach /var/lib/steinabi/media,
-#                 Besitzer steinabi:steinabi, Dienst starten.
-set -euo pipefail
-SRC=/var/lib/steinabi; OUT="${1:?Ziel fehlt}/steinabi"; DAY=$(date +%F); KEEP=14
-mkdir -p "$OUT/db" "$OUT/media" "$OUT/geloescht"
-TMP=$(runuser -u steinabi -- mktemp -d); trap 'rm -rf "$TMP"' EXIT
+#!/usr/bin/python3 -I
+"""SteinAbi: taegliche Sicherung von der WD-Festplatte (Daten) auf die SSD des Hauptservers (steinabi-backup.timer, 04:10).
+Ziel: /var/backups/steinabi
+
+  db/steinabi_JJJJ-MM-TT.db   geprueftes Abbild der Datenbank, 14 Tage
+  media/                      Kopie aller Dateien
+  geloescht/JJJJ-MM-TT/       seit dem letzten Lauf geloeschte Dateien, 14 Tage (steht so in der Datenschutzerklaerung)
+
+Zurueckspielen: steinabi-api stoppen, Abbild als /srv/backup/wd1tb/steinabi/steinabi.db (alte -wal/-shm entfernen),
+media/ nach /srv/backup/wd1tb/steinabi/media, Besitzer steinabi:steinabi, Dienst starten.
+"""
+import datetime, hashlib, os, shutil, sqlite3, sys
+
+DISK, OUT, KEEP = '/srv/backup/wd1tb', '/var/backups/steinabi', 14
+SRC = DISK + '/steinabi'
+os.umask(0o077)
+if not os.path.ismount(DISK):   # sonst saehe es aus, als waeren alle Dateien geloescht
+    sys.exit('FEHLER: Datenplatte ist nicht eingehaengt')
+today = datetime.date.today()
+limit = (today - datetime.timedelta(days=KEEP)).isoformat()
+for d in ('db', 'media', 'geloescht'):
+    os.makedirs(f'{OUT}/{d}', exist_ok=True)
+
+
+def digest(path):
+    with open(path, 'rb') as f:
+        return hashlib.file_digest(f, 'sha256').digest()
+
+
 # Erst die Datenbank, dann die Dateien: eine Datei zu viel ist harmlos, eine fehlende nicht.
-runuser -u steinabi -- python3 -I - "$SRC/steinabi.db" "$TMP/abbild.db" <<'PY'
-import sqlite3, sys
-src, dst = sqlite3.connect(sys.argv[1]), sqlite3.connect(sys.argv[2])
+target = f'{OUT}/db/steinabi_{today}.db'
+if os.path.exists(target + '.part'):
+    os.remove(target + '.part')
+src, dst = sqlite3.connect(f'file:{SRC}/steinabi.db?mode=ro', uri=True), sqlite3.connect(target + '.part')
 src.backup(dst)
+src.close()
 dst.execute('PRAGMA journal_mode=DELETE')
-assert dst.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
-PY
-cp "$TMP/abbild.db" "$OUT/db/steinabi_$DAY.db.part"; sync
-cmp "$TMP/abbild.db" "$OUT/db/steinabi_$DAY.db.part"
-mv -f "$OUT/db/steinabi_$DAY.db.part" "$OUT/db/steinabi_$DAY.db"
-rsync -rt --modify-window=2 --delete --backup --backup-dir="$OUT/geloescht/$DAY" "$SRC/media/" "$OUT/media/"
-python3 -I - "$OUT/db/steinabi_$DAY.db" "$OUT/media" <<'PY'
-import os, sqlite3, sys
-rows = sqlite3.connect(f'file:{sys.argv[1]}?mode=ro&immutable=1', uri=True).execute('SELECT name, size FROM files').fetchall()
-bad = [n for n, s in rows if not os.path.exists(p := os.path.join(sys.argv[2], n[6:])) or os.path.getsize(p) != s]
-print(f'SteinAbi gesichert: {len(rows)} Dateien, {sum(s for _, s in rows) / 1e9:.2f} GB, fehlerhaft: {len(bad)}')
+if dst.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+    sys.exit('FEHLER: Datenbank-Abbild ist beschaedigt')
+rows = dst.execute('SELECT name, size FROM files').fetchall()
+dst.close()
+os.replace(target + '.part', target)
+
+new = gone = 0
+have, want = set(os.listdir(f'{OUT}/media')), set(os.listdir(f'{SRC}/media'))
+need = sum(os.path.getsize(f'{SRC}/media/{n}') for n in want - have)
+if shutil.disk_usage(OUT).free - need < 40e9:   # die SSD traegt auch System, Kunden-VPS und Minecraft-Zwischensicherung
+    sys.exit(f'FEHLER: zu wenig Platz auf der SSD fuer {need / 1e9:.1f} GB neue Dateien')
+for name in sorted(want):
+    a, b = f'{SRC}/media/{name}', f'{OUT}/media/{name}'
+    try:
+        if name in have and os.path.getsize(b) == os.path.getsize(a):
+            continue   # Dateien werden nach dem Hochladen nie geaendert
+        shutil.copyfile(a, b + '.part')
+        if digest(a) != digest(b + '.part'):
+            sys.exit(f'FEHLER: Pruefsumme {name}')
+        os.replace(b + '.part', b)
+        new += 1
+    except FileNotFoundError:   # gerade eben geloescht
+        pass
+for name in have - want:
+    os.makedirs(f'{OUT}/geloescht/{today}', exist_ok=True)
+    os.replace(f'{OUT}/media/{name}', f'{OUT}/geloescht/{today}/{name}')
+    gone += 1
+for name in os.listdir(f'{OUT}/geloescht'):
+    if name < limit:
+        shutil.rmtree(f'{OUT}/geloescht/{name}')
+for name in os.listdir(f'{OUT}/db'):
+    if name[9:19] < limit:
+        os.remove(f'{OUT}/db/{name}')
+os.sync()
+bad = [n for n, s in rows if os.path.exists(f'{SRC}/{n}') and
+       (not os.path.exists(f'{OUT}/{n}') or os.path.getsize(f'{OUT}/{n}') != s)]
+print(f'SteinAbi gesichert: {len(rows)} Dateien, {sum(s for _, s in rows) / 1e9:.2f} GB, neu {new}, geloescht {gone}, fehlerhaft {len(bad)}')
 sys.exit(bool(bad))
-PY
-find "$OUT/db" -name 'steinabi_*.db' -mtime +$KEEP -delete
-for d in "$OUT"/geloescht/*/; do [ -d "$d" ] && [[ "$(basename "$d")" < "$(date -d "-$KEEP days" +%F)" ]] && rm -rf "$d"; done
-exit 0

@@ -41,8 +41,12 @@ app.use(
   }),
 );
 
-/** Health probe. */
-app.get('/healthz', (c) => c.text('ok'));
+/** The website asks this first and stays closed without an answer, so it must
+ * prove that the database works, not only that the process runs. */
+app.get('/healthz', (c) => {
+  db.sql.prepare('SELECT 1 FROM documents LIMIT 1').get();
+  return c.text('ok');
+});
 
 /* -------------------------------------------------------------------------
  * Access

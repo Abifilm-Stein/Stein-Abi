@@ -1,0 +1,9 @@
+[Unit]
+Description=SteinAbi: taegliche Sicherung
+
+[Timer]
+OnCalendar=*-*-* 04:10
+Persistent=true
+
+[Install]
+WantedBy=timers.target
