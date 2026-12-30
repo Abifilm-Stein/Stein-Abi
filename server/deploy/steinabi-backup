@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""SteinAbi: taegliche Sicherung von der WD-Festplatte (Daten) auf die SSD des Hauptservers (steinabi-backup.timer, 04:10).
+"""SteinAbi: taegliche Sicherung von der WD-Festplatte (Daten) auf die SSD des Hauptservers (steinabi-backup.timer, 01:15).
 Ziel: /var/backups/steinabi
 
   db/steinabi_JJJJ-MM-TT.db   geprueftes Abbild der Datenbank, 14 Tage
